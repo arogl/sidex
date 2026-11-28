@@ -36,11 +36,6 @@
 	display: block;
 }
 
-/* Sidex: hide "Views and More Actions" overflow menu in sidebar */
-.monaco-workbench .part.sidebar > .title > .title-actions .monaco-dropdown {
-	display: none !important;
-}
-
 .monaco-workbench .part.sidebar > .title {
 	background-color: var(--vscode-sideBarTitle-background);
 }
