@@ -3,15 +3,15 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { hide, isAncestorOfActiveElement, show } from '@sidex/base/browser/dom.js';
+import { Emitter } from '@sidex/base/common/event.js';
 import { Disposable } from '@sidex/base/common/lifecycle.js';
+import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
 import {
-	isStatusbarEntryLocation,
 	IStatusbarEntryPriority,
+	isStatusbarEntryLocation,
 	StatusbarAlignment
 } from '../../../services/statusbar/browser/statusbar.js';
-import { hide, show, isAncestorOfActiveElement } from '@sidex/base/browser/dom.js';
-import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
-import { Emitter } from '@sidex/base/common/event.js';
 
 export interface IStatusbarViewModelEntry {
 	readonly id: string;
@@ -56,7 +56,6 @@ export class StatusbarViewModel extends Disposable {
 		'status.editor.inputMode',
 		'status.editor.info',
 		'status.workbench.keyboardLayout',
-		'status.scm.0',
 		'status.scm.provider'
 	]);
 

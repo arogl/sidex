@@ -142,6 +142,9 @@ async function boot() {
 						url.searchParams.delete('folder');
 					}
 					const label = 'window-' + Date.now();
+					if (!folderUriStr) {
+						url.searchParams.set('window', label);
+					}
 					try {
 						await invoke('create_window', {
 							label,
@@ -201,7 +204,6 @@ async function boot() {
 			'editor.suggest.showStatusBar': true,
 			'editor.inlineSuggest.enabled': true,
 			'editor.stickyScroll.enabled': true,
-			'editor.minimap.enabled': false,
 			'terminal.integrated.defaultProfile.osx': 'zsh',
 			'terminal.integrated.defaultProfile.linux': 'bash',
 			'terminal.integrated.profiles.osx': {
