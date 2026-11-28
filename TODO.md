@@ -116,3 +116,4 @@ Legend:
 - [~] Minimap: default was forced off in `main.ts` and there was no toggle; default restored and `View > Appearance > Minimap` / `View: Toggle Minimap` added
 - [~] View menu toggles ported from VS Code 1.144: Render Whitespace, Render Control Characters, Multi-Cursor Modifier (Selection menu), Column Selection Mode, Overtype Mode; remaining items from `scripts/vscode-audit.py` are listed in the PR that added it
 - [~] Outline view (Explorer sidebar, breadcrumbs and Go to Symbol outline) ported from VS Code 1.144: `contrib/outline` and `contrib/codeEditor/browser/outline`
+- [~] Inspect Editor Tokens and Scopes, Inspect Key Mappings, Emmet: Expand Abbreviation ported from VS Code 1.144
