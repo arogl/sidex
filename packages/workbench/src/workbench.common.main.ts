@@ -237,6 +237,8 @@ import './contrib/codeEditor/browser/toggleMultiCursorModifier.js';
 import './contrib/codeEditor/browser/toggleColumnSelection.js';
 import './contrib/codeEditor/browser/toggleOvertype.js';
 import './contrib/codeEditor/browser/toggleMinimap.js';
+import './contrib/outline/browser/outline.contribution.js';
+import './contrib/codeEditor/browser/outline/documentSymbolsOutline.js';
 
 // Multi Diff Editor
 import './contrib/multiDiffEditor/browser/multiDiffEditor.contribution.js';
