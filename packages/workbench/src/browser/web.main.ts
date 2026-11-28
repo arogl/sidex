@@ -3,133 +3,133 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { mark } from '@sidex/base/common/performance.js';
-import { domContentLoaded, detectFullscreen, getCookieValue, getWindow } from '@sidex/base/browser/dom.js';
-import { assertReturnsDefined } from '@sidex/base/common/types.js';
-import { ServiceCollection } from '@sidex/platform/instantiation/common/serviceCollection.js';
-import { ILogService, ConsoleLogger, getLogLevel, ILoggerService, ILogger } from '@sidex/platform/log/common/log.js';
-import { ConsoleLogInAutomationLogger } from '@sidex/platform/log/browser/log.js';
+import { setFullscreen } from '@sidex/base/browser/browser.js';
+import { detectFullscreen, domContentLoaded, getCookieValue, getWindow } from '@sidex/base/browser/dom.js';
+import { mainWindow } from '@sidex/base/browser/window.js';
+import { DeferredPromise, timeout } from '@sidex/base/common/async.js';
+import { VSBuffer } from '@sidex/base/common/buffer.js';
+import { toLocalISOString } from '@sidex/base/common/date.js';
+import { onUnexpectedError } from '@sidex/base/common/errors.js';
+import { Event } from '@sidex/base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '@sidex/base/common/lifecycle.js';
+import { connectionTokenCookieName, Schemas } from '@sidex/base/common/network.js';
+import { mixin, safeStringify } from '@sidex/base/common/objects.js';
+import { mark } from '@sidex/base/common/performance.js';
+import { dirname, joinPath } from '@sidex/base/common/resources.js';
+import { assertReturnsDefined } from '@sidex/base/common/types.js';
+import { URI, UriComponents } from '@sidex/base/common/uri.js';
+import { localize, localize2 } from '@sidex/base/nls.js';
 import {
-	BrowserWorkbenchEnvironmentService,
-	IBrowserWorkbenchEnvironmentService
-} from '../services/environment/browser/environmentService.js';
-import { Workbench } from './workbench.js';
-import { IWorkbenchEnvironmentService } from '../services/environment/common/environmentService.js';
-import { IProductService } from '@sidex/platform/product/common/productService.js';
+	IDefaultAccountService,
+	NullDefaultAccountService
+} from '@sidex/platform/accounts/common/nullDefaultAccount.js';
+import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
+import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { ICommandService } from '@sidex/platform/commands/common/commands.js';
+import { IDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
+import { IEncryptionService } from '@sidex/platform/encryption/common/encryptionService.js';
+import { BrowserResourceService } from '@sidex/platform/files/browser/browserResourceService.js';
+import { TauriFileSystemProvider } from '@sidex/platform/files/browser/tauriFileSystemProvider.js';
+import { TauriUserDataProvider } from '@sidex/platform/files/browser/tauriUserDataProvider.js';
+import { IBrowserResourceService } from '@sidex/platform/files/common/browserResourceService.js';
+import { FileService } from '@sidex/platform/files/common/fileService.js';
+import { IFileService } from '@sidex/platform/files/common/files.js';
+import { InMemoryFileSystemProvider } from '@sidex/platform/files/common/inMemoryFilesystemProvider.js';
+import { IInstantiationService, ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { ServiceCollection } from '@sidex/platform/instantiation/common/serviceCollection.js';
+import { ILabelService } from '@sidex/platform/label/common/label.js';
+import { ConsoleLogInAutomationLogger } from '@sidex/platform/log/browser/log.js';
+import { BufferLogger } from '@sidex/platform/log/common/bufferLog.js';
+import { FileLoggerService } from '@sidex/platform/log/common/fileLog.js';
+import { ConsoleLogger, getLogLevel, ILogger, ILoggerService, ILogService } from '@sidex/platform/log/common/log.js';
+import { LogService } from '@sidex/platform/log/common/logService.js';
+import { INotificationService, Severity } from '@sidex/platform/notification/common/notification.js';
+import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
+import { IPolicyService, NullPolicyService } from '@sidex/platform/policy/common/policy.js';
 import product from '@sidex/platform/product/common/product.js';
-import { NullRemoteAgentService } from '../services/remote/browser/nullRemoteAgentService.js';
+import { IProductService } from '@sidex/platform/product/common/productService.js';
+import { IProgressService } from '@sidex/platform/progress/common/progress.js';
+import { BrowserSocketFactory } from '@sidex/platform/remote/browser/browserSocketFactory.js';
 import { RemoteAuthorityResolverService } from '@sidex/platform/remote/browser/remoteAuthorityResolverService.js';
 import {
 	IRemoteAuthorityResolverService,
 	RemoteConnectionType
 } from '@sidex/platform/remote/common/remoteAuthorityResolver.js';
-import { IRemoteAgentService } from '../services/remote/common/remoteAgentService.js';
-import { IFileService } from '@sidex/platform/files/common/files.js';
-import { BrowserResourceService } from '@sidex/platform/files/browser/browserResourceService.js';
-import { IBrowserResourceService } from '@sidex/platform/files/common/browserResourceService.js';
-import { FileService } from '@sidex/platform/files/common/fileService.js';
-import { Schemas, connectionTokenCookieName } from '@sidex/base/common/network.js';
+import {
+	IRemoteSocketFactoryService,
+	RemoteSocketFactoryService
+} from '@sidex/platform/remote/common/remoteSocketFactoryService.js';
+import { IRequestService } from '@sidex/platform/request/common/request.js';
+import { ISecretStorageService } from '@sidex/platform/secrets/common/secrets.js';
+import { SignService } from '@sidex/platform/sign/browser/signService.js';
+import { ISignService } from '@sidex/platform/sign/common/sign.js';
+import { IStorageService } from '@sidex/platform/storage/common/storage.js';
+import { DisposableTunnel, TunnelProtocol } from '@sidex/platform/tunnel/common/tunnel.js';
+import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
+import { UriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentityService.js';
+import { BrowserUserDataProfilesService } from '@sidex/platform/userDataProfile/browser/userDataProfile.js';
+import { IUserDataProfile, IUserDataProfilesService } from '@sidex/platform/userDataProfile/common/userDataProfile.js';
+import {
+	IUserDataSyncStoreManagementService,
+	NullUserDataSyncStoreManagementService
+} from '@sidex/platform/userDataSync/common/nullUserDataSync.js';
+import { isFolderToOpen, isWorkspaceToOpen } from '@sidex/platform/window/common/window.js';
 import {
 	IAnyWorkspaceIdentifier,
 	IWorkspaceContextService,
-	UNKNOWN_EMPTY_WINDOW_WORKSPACE,
 	isTemporaryWorkspace,
-	isWorkspaceIdentifier
+	isWorkspaceIdentifier,
+	UNKNOWN_EMPTY_WINDOW_WORKSPACE
 } from '@sidex/platform/workspace/common/workspace.js';
-import { IWorkbenchConfigurationService } from '../services/configuration/common/configuration.js';
-import { onUnexpectedError } from '@sidex/base/common/errors.js';
-import { setFullscreen } from '@sidex/base/browser/browser.js';
-import { URI, UriComponents } from '@sidex/base/common/uri.js';
-import { WorkspaceService } from '../services/configuration/browser/configurationService.js';
-import { ConfigurationCache } from '../services/configuration/common/configurationCache.js';
-import { ISignService } from '@sidex/platform/sign/common/sign.js';
-import { SignService } from '@sidex/platform/sign/browser/signService.js';
-import { IWorkbenchConstructionOptions, IWorkbench, IWorkspace, ITunnel } from './web.api.js';
-import { BrowserStorageService } from '../services/storage/browser/storageService.js';
-import { IStorageService } from '@sidex/platform/storage/common/storage.js';
-import { toLocalISOString } from '@sidex/base/common/date.js';
-import { isWorkspaceToOpen, isFolderToOpen } from '@sidex/platform/window/common/window.js';
 import {
-	getSingleFolderWorkspaceIdentifier,
-	getWorkspaceIdentifier
-} from '../services/workspaces/browser/workspaces.js';
-import { InMemoryFileSystemProvider } from '@sidex/platform/files/common/inMemoryFilesystemProvider.js';
-import { ICommandService } from '@sidex/platform/commands/common/commands.js';
-import { IEditorService } from '../services/editor/common/editorService.js';
+	IWorkspaceTrustEnablementService,
+	IWorkspaceTrustManagementService
+} from '@sidex/platform/workspace/common/workspaceTrust.js';
+import { IStoredWorkspace } from '@sidex/platform/workspaces/common/workspaces.js';
+import { WorkspaceService } from '../services/configuration/browser/configurationService.js';
+import { IWorkbenchConfigurationService } from '../services/configuration/common/configuration.js';
+import { ConfigurationCache } from '../services/configuration/common/configurationCache.js';
 import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
+import { IEditorService } from '../services/editor/common/editorService.js';
+import { EncryptionService } from '../services/encryption/browser/encryptionService.js';
+import {
+	BrowserWorkbenchEnvironmentService,
+	IBrowserWorkbenchEnvironmentService
+} from '../services/environment/browser/environmentService.js';
+import { IWorkbenchEnvironmentService } from '../services/environment/common/environmentService.js';
+import { IHostService } from '../services/host/browser/host.js';
+import { ILifecycleService, WillShutdownEvent } from '../services/lifecycle/common/lifecycle.js';
+import { windowLogGroup, windowLogId } from '../services/log/common/logConstants.js';
+import { DelayedLogChannel } from '../services/output/common/delayedLogChannel.js';
+import { BrowserRemoteResourceLoader } from '../services/remote/browser/browserRemoteResourceHandler.js';
+import { NullRemoteAgentService } from '../services/remote/browser/nullRemoteAgentService.js';
+import { IRemoteAgentService } from '../services/remote/common/remoteAgentService.js';
+import { IRemoteExplorerService } from '../services/remote/common/remoteExplorerService.js';
+import { TunnelSource } from '../services/remote/common/tunnelModel.js';
 import { BrowserRequestService } from '../services/request/browser/requestService.js';
-import { IRequestService } from '@sidex/platform/request/common/request.js';
+import { BrowserSecretStorageService } from '../services/secrets/browser/secretStorageService.js';
+import { BrowserStorageService } from '../services/storage/browser/storageService.js';
+import { IEmbedderTerminalService } from '../services/terminal/common/embedderTerminalService.js';
+import { ITimerService } from '../services/timer/browser/timerService.js';
 import {
 	IUserDataInitializationService,
 	IUserDataInitializer,
 	UserDataInitializationService
 } from '../services/userData/browser/userDataInit.js';
+import { UserDataProfileInitializer } from '../services/userDataProfile/browser/userDataProfileInit.js';
+import { IUserDataProfileService } from '../services/userDataProfile/common/userDataProfile.js';
+import { UserDataProfileService } from '../services/userDataProfile/common/userDataProfileService.js';
 import {
-	IUserDataSyncStoreManagementService,
-	NullUserDataSyncStoreManagementService
-} from '@sidex/platform/userDataSync/common/nullUserDataSync.js';
-import { ILifecycleService, WillShutdownEvent } from '../services/lifecycle/common/lifecycle.js';
-import { Event } from '@sidex/base/common/event.js';
-import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { IInstantiationService, ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { localize, localize2 } from '@sidex/base/nls.js';
-import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
-import { IDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
-import { IHostService } from '../services/host/browser/host.js';
-import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
-import { UriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentityService.js';
-import { BrowserWindow } from './window.js';
-import { ITimerService } from '../services/timer/browser/timerService.js';
+	getSingleFolderWorkspaceIdentifier,
+	getWorkspaceIdentifier
+} from '../services/workspaces/browser/workspaces.js';
 import {
 	WorkspaceTrustEnablementService,
 	WorkspaceTrustManagementService
 } from '../services/workspaces/common/workspaceTrust.js';
-import {
-	IWorkspaceTrustEnablementService,
-	IWorkspaceTrustManagementService
-} from '@sidex/platform/workspace/common/workspaceTrust.js';
-import { TauriFileSystemProvider } from '@sidex/platform/files/browser/tauriFileSystemProvider.js';
-import { TauriUserDataProvider } from '@sidex/platform/files/browser/tauriUserDataProvider.js';
-import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
-import { mixin, safeStringify } from '@sidex/base/common/objects.js';
-import { IProgressService } from '@sidex/platform/progress/common/progress.js';
-import { DelayedLogChannel } from '../services/output/common/delayedLogChannel.js';
-import { dirname, joinPath } from '@sidex/base/common/resources.js';
-import { IUserDataProfile, IUserDataProfilesService } from '@sidex/platform/userDataProfile/common/userDataProfile.js';
-import { IPolicyService, NullPolicyService } from '@sidex/platform/policy/common/policy.js';
-import { IRemoteExplorerService } from '../services/remote/common/remoteExplorerService.js';
-import { DisposableTunnel, TunnelProtocol } from '@sidex/platform/tunnel/common/tunnel.js';
-import { ILabelService } from '@sidex/platform/label/common/label.js';
-import { UserDataProfileService } from '../services/userDataProfile/common/userDataProfileService.js';
-import { IUserDataProfileService } from '../services/userDataProfile/common/userDataProfile.js';
-import { BrowserUserDataProfilesService } from '@sidex/platform/userDataProfile/browser/userDataProfile.js';
-import { DeferredPromise, timeout } from '@sidex/base/common/async.js';
-import { windowLogGroup, windowLogId } from '../services/log/common/logConstants.js';
-import { LogService } from '@sidex/platform/log/common/logService.js';
-import {
-	IRemoteSocketFactoryService,
-	RemoteSocketFactoryService
-} from '@sidex/platform/remote/common/remoteSocketFactoryService.js';
-import { BrowserSocketFactory } from '@sidex/platform/remote/browser/browserSocketFactory.js';
-import { VSBuffer } from '@sidex/base/common/buffer.js';
-import { IStoredWorkspace } from '@sidex/platform/workspaces/common/workspaces.js';
-import { UserDataProfileInitializer } from '../services/userDataProfile/browser/userDataProfileInit.js';
-import { BrowserRemoteResourceLoader } from '../services/remote/browser/browserRemoteResourceHandler.js';
-import { BufferLogger } from '@sidex/platform/log/common/bufferLog.js';
-import { FileLoggerService } from '@sidex/platform/log/common/fileLog.js';
-import { IEmbedderTerminalService } from '../services/terminal/common/embedderTerminalService.js';
-import { BrowserSecretStorageService } from '../services/secrets/browser/secretStorageService.js';
-import { EncryptionService } from '../services/encryption/browser/encryptionService.js';
-import { IEncryptionService } from '@sidex/platform/encryption/common/encryptionService.js';
-import { ISecretStorageService } from '@sidex/platform/secrets/common/secrets.js';
-import { TunnelSource } from '../services/remote/common/tunnelModel.js';
-import { mainWindow } from '@sidex/base/browser/window.js';
-import { INotificationService, Severity } from '@sidex/platform/notification/common/notification.js';
-import {
-	IDefaultAccountService,
-	NullDefaultAccountService
-} from '@sidex/platform/accounts/common/nullDefaultAccount.js';
+import { ITunnel, IWorkbench, IWorkbenchConstructionOptions, IWorkspace } from './web.api.js';
+import { BrowserWindow } from './window.js';
+import { Workbench } from './workbench.js';
 
 export interface IBrowserMainWorkbench {
 	startup(): IInstantiationService;
@@ -852,6 +852,12 @@ export class BrowserMain extends Disposable {
 		}
 
 		// Empty window workspace
+		// A window opened with "?window=<label>" (File > New Window) gets its own empty-window identity, so it
+		// starts with no editors instead of restoring the first empty window's tabs.
+		const windowLabel = new URLSearchParams(mainWindow.location.search).get('window');
+		if (windowLabel && /^[\w-]+$/.test(windowLabel)) {
+			return { id: `${UNKNOWN_EMPTY_WINDOW_WORKSPACE.id}-${windowLabel}` };
+		}
 		console.log('[SideX] No workspace resolved, using empty window');
 		return UNKNOWN_EMPTY_WINDOW_WORKSPACE;
 	}
