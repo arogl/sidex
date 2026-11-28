@@ -114,3 +114,4 @@ Legend:
 - [~] A second window opens white and "Not Responding": `create_window` was a synchronous command, which deadlocks on Windows; now `async`; a new empty window now gets its own identity so it starts with no editors
 - [ ] Source Control container `...` menu does not offer the Repositories / Changes / Graph view toggles (the views are registered; cause not yet found, needs a screenshot of the SideX view)
 - [~] Minimap: default was forced off in `main.ts` and there was no toggle; default restored and `View > Appearance > Minimap` / `View: Toggle Minimap` added
+- [~] View menu toggles ported from VS Code 1.144: Render Whitespace, Render Control Characters, Multi-Cursor Modifier (Selection menu), Column Selection Mode, Overtype Mode; remaining items from `scripts/vscode-audit.py` are listed in the PR that added it

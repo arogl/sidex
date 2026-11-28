@@ -231,6 +231,11 @@ import './contrib/searchEditor/browser/searchEditor.contribution.js';
 
 // Code Editor: word wrap toggle (also provides transient word-wrap state for the Merge Editor)
 import './contrib/codeEditor/browser/toggleWordWrap.js';
+import './contrib/codeEditor/browser/toggleRenderWhitespace.js';
+import './contrib/codeEditor/browser/toggleRenderControlCharacter.js';
+import './contrib/codeEditor/browser/toggleMultiCursorModifier.js';
+import './contrib/codeEditor/browser/toggleColumnSelection.js';
+import './contrib/codeEditor/browser/toggleOvertype.js';
 import './contrib/codeEditor/browser/toggleMinimap.js';
 
 // Multi Diff Editor
