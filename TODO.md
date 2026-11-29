@@ -54,7 +54,7 @@ Legend:
 - [x] Live todo checklist that stays visible while the agent works
 - [~] `progressMessage` status lines ("Searching...") show as one muted line at the end of the running message and clear when the turn ends
 - [x] `usage` drives the context ring in the chat input from the prompt size (token and quota text, credits and the per-category breakdown are not shown)
-- [~] `beginToolInvocation` / `updateToolInvocation` (while the model writes a tool call's input the reply shows "Preparing <tool>", replaced by the tool row when the call runs; the streamed input itself is not shown)
+- [x] `beginToolInvocation` / `updateToolInvocation` (while the model writes a tool call's input the reply shows "Preparing <tool>", replaced by the tool row when the call runs; the streamed input itself is not shown)
 - [~] `confirmation` prompts and `command` buttons (a confirmation shows its title, message and buttons under the reply; the first button accepts and the others reject, and the answer goes back to the participant as the next turn; a command button runs its command)
 - [x] `treeData` (a folder or file tree shows as a collapsible "Files in <name>" list; names open the file or Explorer folder)
 - [ ] `multiDiffData`, `codeCitation`, `task` and `warning` styling
@@ -110,12 +110,16 @@ Legend:
 - [~] Clippy errors in the native crate tests (fixed in 27 files under `crates/`; CI still lints test targets for the `sidex` crate only)
 - [ ] Review and fix the open CodeQL code-scanning alerts (<https://github.com/arogl/sidex/security/code-scanning>; the session cannot read them, so the alerts still need listing here by rule and file)
 - [x] Install from VSIX ("Developer: Install from VSIX..." in the command palette picks a `.vsix`, installs it through the Rust backend, records it in the Extensions view's Installed list and offers a window reload; the built-in command is hidden because SideX reports no local extension server)
-- [~] Git branch name in the status bar next to the remote indicator: `status.scm.0` was in the status bar's default-hidden set (`statusbarModel.ts`); now shown by default (an install that already saved its hidden list keeps it hidden until Status Bar > Source Control is ticked); the branch popup in the title bar still needs checking on Windows
-- [~] A second window opens white and "Not Responding": `create_window` was a synchronous command, which deadlocks on Windows; now `async`; a new empty window now gets its own identity so it starts with no editors
-- [~] Source Control (and every sidebar) header `...` menu: a Sidex CSS rule in `sidebarpart.css` hid the "Views and More Actions" dropdown; removed
-- [~] Minimap: default was forced off in `main.ts` and there was no toggle; default restored and `View > Appearance > Minimap` / `View: Toggle Minimap` added
-- [~] View menu toggles ported from VS Code 1.144: Render Whitespace, Render Control Characters, Multi-Cursor Modifier (Selection menu), Column Selection Mode, Overtype Mode; remaining items from `scripts/vscode-audit.py` are listed in the PR that added it
-- [~] Outline view (Explorer sidebar, breadcrumbs and Go to Symbol outline) ported from VS Code 1.144: `contrib/outline` and `contrib/codeEditor/browser/outline`
-- [~] Inspect Editor Tokens and Scopes, Inspect Key Mappings, Emmet: Expand Abbreviation ported from VS Code 1.144
-- [~] Marketplace installs fetched the wrong platform build on Windows (the Rust rewrite could not read the Worker's URL-safe base64, so Python got a macOS `pet`); reinstall affected extensions after updating
+- [x] Git branch name in the status bar next to the remote indicator: `status.scm.0` was in the status bar's default-hidden set (`statusbarModel.ts`); now shown by default (an install that already saved its hidden list keeps it hidden until Status Bar > Source Control is ticked); the branch popup in the title bar still needs checking on Windows
+- [x] A second window opens white and "Not Responding": `create_window` was a synchronous command, which deadlocks on Windows; now `async`; a new empty window now gets its own identity so it starts with no editors
+- [x] Source Control (and every sidebar) header `...` menu: a Sidex CSS rule in `sidebarpart.css` hid the "Views and More Actions" dropdown; removed
+- [x] Minimap: default was forced off in `main.ts` and there was no toggle; default restored and `View > Appearance > Minimap` / `View: Toggle Minimap` added
+- [x] View menu toggles ported from VS Code 1.144: Render Whitespace, Render Control Characters, Multi-Cursor Modifier (Selection menu), Column Selection Mode, Overtype Mode; remaining items from `scripts/vscode-audit.py` are listed in the PR that added it
+- [~] Outline view (Explorer sidebar, breadcrumbs and Go to Symbol outline) ported from VS Code 1.144: `contrib/outline` and `contrib/codeEditor/browser/outline`; confirmed on a Markdown file, Python outline waits on the language server below
+- [x] Inspect Editor Tokens and Scopes, Inspect Key Mappings, Emmet: Expand Abbreviation ported from VS Code 1.144
+- [x] Marketplace installs fetched the wrong platform build on Windows (the Rust rewrite could not read the Worker's URL-safe base64, so Python got a macOS `pet`); reinstall affected extensions after updating
 - [~] Local History commands and timeline source (`contrib/localHistory`) ported from VS Code 1.144: Local History: Find Entry to Restore / Compare with File / Compare with Previous / Delete / Restore
+
+- [ ] Pylance (`ms-python.vscode-pylance`) installs and activates but its language server never starts: the Python channel ends at "Starting Pylance language server.", the Python Language Server channel is empty and no second `node.exe` appears; `SIDEX_TRACE_PROCESSES=1` (see `scripts/ext-host/build.mjs`) logs the child processes the extension host launches
+- [ ] Untested baseline items: Git pull and push, a `tasks.json` task, rebinding a keyboard shortcut
+- [ ] Call Hierarchy and Type Hierarchy views (only the `common` folders exist; found by `scripts/vscode-audit.py`)
