@@ -9,6 +9,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 
 | Area | Notes | Evidence |
 |---|---|---|
+| Call Hierarchy | Call Hierarchy peek view, commands and the provider registry are ported from VS Code 1.144 |  |
 | Debugging (DAP) | DAP adapters via crates/dap |  |
 | Editor | Monaco editor core (packages/editor, contrib/codeEditor) |  |
 | Extensions | Real Node ext host + WASM runtime |  |
@@ -24,6 +25,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 | Terminal | Full PTY via crates/terminal |  |
 | Themes | Theme resolution via crates/theme |  |
 | Timeline | Native Timeline view + git and local-history providers (contrib/timeline wired) |  |
+| Type Hierarchy | Type Hierarchy peek view, commands and the provider registry are ported from VS Code 1.144 |  |
 
 ## Partial
 
@@ -51,7 +53,6 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 | Area | Notes | Evidence |
 |---|---|---|
 | Agents Voice | VS Code 1.144 voice mode for agent sessions; copied for the chat port, not imported by any entry file |  |
-| Call Hierarchy | contrib/callHierarchy has only the common type file — no browser/ peek UI or commands were ported |  |
 | Canvases | VS Code 1.144 canvas contract copied because the chat layer references it; not imported by any entry file |  |
 | Comments | contrib/comments exists but imported in no entry file |  |
 | Edit Telemetry | VS Code 1.144 edit telemetry; copied for the chat port, not imported by any entry file |  |
@@ -62,4 +63,3 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 | MCP | VS Code 1.144 MCP registry, discovery and views are copied but not imported by any entry file. Stdio servers from mcp.json do work through a SideX-native contribution (contrib/chat/browser/tools/mcpTools.contribution.ts) that registers each server tool with the tools service; http/sse, extension-provided servers, OAuth and an MCP view are not done (see TODO.md) |  |
 | Onboarding | VS Code 1.144 onboarding scenarios; copied for the chat port, not imported by any entry file |  |
 | Speech | VS Code 1.144 speech service and voice providers; copied for the chat port, not imported by any entry file |  |
-| Type Hierarchy | contrib/typeHierarchy has only the common type file — no browser/ peek UI or commands were ported |  |

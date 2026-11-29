@@ -21,7 +21,6 @@ import { URI } from '@sidex/base/common/uri.js';
 import { Position as EditorPosition, IPosition } from '@sidex/editor/common/core/position.js';
 import { Range as EditorRange, IRange } from '@sidex/editor/common/core/range.js';
 import { Selection } from '@sidex/editor/common/core/selection.js';
-import * as languages from '@sidex/editor/common/languages.js';
 import { ILanguageService } from '@sidex/editor/common/languages/language.js';
 import {
 	IndentationRule,
@@ -29,14 +28,14 @@ import {
 	OnEnterRule
 } from '@sidex/editor/common/languages/languageConfiguration.js';
 import { ILanguageConfigurationService } from '@sidex/editor/common/languages/languageConfigurationRegistry.js';
+import * as languages from '@sidex/editor/common/languages.js';
 import { ITextModel } from '@sidex/editor/common/model.js';
 import { ILanguageFeaturesService } from '@sidex/editor/common/services/languageFeatures.js';
 import { decodeSemanticTokensDto } from '@sidex/editor/common/services/semanticTokensDto.js';
+import { EditDeltaInfo } from '@sidex/editor/common/textModelEditSource.js';
 import { ExtensionIdentifier } from '@sidex/platform/extensions/common/extensions.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
-import { reviveWorkspaceEditDto } from './mainThreadBulkEdits.js';
-import * as typeConvert from '../common/extHostTypeConverters.js';
-import { DataTransferFileCache } from '../common/shared/dataTransferCache.js';
 import * as callh from '../../contrib/callHierarchy/common/callHierarchy.js';
 import * as search from '../../contrib/search/common/search.js';
 import * as typeh from '../../contrib/typeHierarchy/common/typeHierarchy.js';
@@ -48,11 +47,11 @@ import {
 	ICallHierarchyItemDto,
 	ICodeActionDto,
 	ICodeActionProviderMetadataDto,
-	IdentifiableInlineCompletion,
-	IdentifiableInlineCompletions,
 	IDocumentDropEditDto,
 	IDocumentDropEditProviderMetadata,
 	IDocumentFilterDto,
+	IdentifiableInlineCompletion,
+	IdentifiableInlineCompletions,
 	IIndentationRuleDto,
 	IInlayHintDto,
 	IInlineCompletionChangeHintDto,
@@ -76,8 +75,9 @@ import {
 	MainContext,
 	MainThreadLanguageFeaturesShape
 } from '../common/extHost.protocol.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
-import { EditDeltaInfo } from '@sidex/editor/common/textModelEditSource.js';
+import * as typeConvert from '../common/extHostTypeConverters.js';
+import { DataTransferFileCache } from '../common/shared/dataTransferCache.js';
+import { reviveWorkspaceEditDto } from './mainThreadBulkEdits.js';
 
 @extHostNamedCustomer(MainContext.MainThreadLanguageFeatures)
 export class MainThreadLanguageFeatures extends Disposable implements MainThreadLanguageFeaturesShape {
@@ -1356,7 +1356,7 @@ export class MainThreadLanguageFeatures extends Disposable implements MainThread
 						token
 					);
 					if (!supertypes) {
-						return supertypes;
+						return undefined;
 					}
 					return supertypes.map(MainThreadLanguageFeatures._reviveTypeHierarchyItemDto);
 				},
@@ -1368,7 +1368,7 @@ export class MainThreadLanguageFeatures extends Disposable implements MainThread
 						token
 					);
 					if (!subtypes) {
-						return subtypes;
+						return undefined;
 					}
 					return subtypes.map(MainThreadLanguageFeatures._reviveTypeHierarchyItemDto);
 				}
