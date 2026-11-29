@@ -33,6 +33,52 @@ const PROCESS_TRACE = `if (process.env.SIDEX_TRACE_PROCESSES) {
     };
   }
 }`;
+// With SIDEX_TRACE_RPC=1 the host logs every request it sends to the main thread that has had no reply
+// for 10 seconds (and again every 30 seconds while it stays pending), as "[sidex-rpc] no reply after Ns:
+// MainThreadX.method". Used to find which main-thread call an extension is stuck waiting on. The code is
+// spliced into VS Code's rpcProtocol.ts as it is bundled, so the synced sources stay untouched.
+const RPC_TRACE_HELPER = `
+const __sidexTraceRpc = !!(globalThis.process && globalThis.process.env && globalThis.process.env.SIDEX_TRACE_RPC);
+const __sidexPending = new Map();
+let __sidexTimer;
+function __sidexTraceStart(callId, name) {
+	__sidexPending.set(callId, { name, since: Date.now(), lastLogged: 0 });
+	if (!__sidexTimer) {
+		__sidexTimer = setInterval(() => {
+			const now = Date.now();
+			for (const e of __sidexPending.values()) {
+				if (now - e.since >= 10000 && now - e.lastLogged >= 30000) {
+					e.lastLogged = now;
+					console.error('[sidex-rpc] no reply after ' + Math.round((now - e.since) / 1000) + 's: ' + e.name);
+				}
+			}
+		}, 5000);
+		if (__sidexTimer.unref) { __sidexTimer.unref(); }
+	}
+}
+`;
+const sidexRpcTrace = {
+  name: 'sidex-rpc-trace',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]services[\\/]extensions[\\/]common[\\/]rpcProtocol\.ts$/ }, (a) => {
+      let src = fs.readFileSync(a.path, 'utf8');
+      const classMarker = 'export class RPCProtocol extends Disposable implements IRPCProtocol {';
+      const callMarker = 'this._pendingRPCReplies[callId] = new PendingRPCReply(result, disposable);';
+      if (!src.includes(classMarker) || !src.includes(callMarker)) {
+        console.error('[ext-host build] rpcProtocol.ts changed; SIDEX_TRACE_RPC is not available');
+        return null;
+      }
+      src = src.replace(classMarker, RPC_TRACE_HELPER + classMarker);
+      src = src.replace(
+        callMarker,
+        callMarker +
+          '\n\t\tif (__sidexTraceRpc) { __sidexTraceStart(callId, getStringIdentifierForProxy(rpcId) + "." + methodName);' +
+          ' const __done = () => __sidexPending.delete(callId); result.then(__done, __done); }'
+      );
+      return { contents: src, loader: 'ts' };
+    });
+  },
+};
 const res = await build({
   entryPoints: [entry],
   bundle: true,
@@ -42,7 +88,7 @@ const res = await build({
   outfile: out,
   logLevel: 'error',
   metafile: true,
-  plugins: [{
+  plugins: [sidexRpcTrace, {
     name: 'sidex-layers',
     setup(b) {
       b.onResolve({ filter: /^@sidex\// }, (a) => {
