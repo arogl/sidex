@@ -122,4 +122,4 @@ Legend:
 
 - [ ] Pylance (`ms-python.vscode-pylance`) installs and activates but its language server never starts: the Python channel ends at "Starting Pylance language server.", the Python Language Server channel is empty and no second `node.exe` appears; `SIDEX_TRACE_PROCESSES=1` (see `scripts/ext-host/build.mjs`) logs the child processes the extension host launches
 - [ ] Untested baseline items: Git pull and push, a `tasks.json` task, rebinding a keyboard shortcut
-- [ ] Call Hierarchy and Type Hierarchy views (only the `common` folders exist; found by `scripts/vscode-audit.py`)
+- [~] Call Hierarchy and Type Hierarchy (peek views, commands, provider registry) ported from VS Code 1.144; they need a language server that supports them (TypeScript does)

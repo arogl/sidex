@@ -182,14 +182,14 @@ entries:
       - packages/workbench/src/contrib/browserView/common/browserView.ts
   - id: call-hierarchy
     area: Call Hierarchy
-    status: unwired
-    summary: contrib/callHierarchy has only the common type file — no browser/ peek UI or commands were ported
+    status: done
+    summary: Call Hierarchy peek view, commands and the provider registry are ported from VS Code 1.144
     signals:
       contrib: contrib/callHierarchy
   - id: type-hierarchy
     area: Type Hierarchy
-    status: unwired
-    summary: contrib/typeHierarchy has only the common type file — no browser/ peek UI or commands were ported
+    status: done
+    summary: Type Hierarchy peek view, commands and the provider registry are ported from VS Code 1.144
     signals:
       contrib: contrib/typeHierarchy
   - id: external-uri-opener
