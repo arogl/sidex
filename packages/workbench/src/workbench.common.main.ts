@@ -241,6 +241,7 @@ import './contrib/codeEditor/browser/inspectEditorTokens/inspectEditorTokens.js'
 import './contrib/emmet/browser/emmet.contribution.js';
 import './contrib/codeEditor/browser/toggleMinimap.js';
 import './contrib/outline/browser/outline.contribution.js';
+import './contrib/localHistory/browser/localHistory.contribution.js';
 import './contrib/codeEditor/browser/outline/documentSymbolsOutline.js';
 
 // Multi Diff Editor
