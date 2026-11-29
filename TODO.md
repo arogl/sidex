@@ -118,7 +118,7 @@ Legend:
 - [~] Outline view (Explorer sidebar, breadcrumbs and Go to Symbol outline) ported from VS Code 1.144: `contrib/outline` and `contrib/codeEditor/browser/outline`; confirmed on a Markdown file, Python outline waits on the language server below
 - [x] Inspect Editor Tokens and Scopes, Inspect Key Mappings, Emmet: Expand Abbreviation ported from VS Code 1.144
 - [x] Marketplace installs fetched the wrong platform build on Windows (the Rust rewrite could not read the Worker's URL-safe base64, so Python got a macOS `pet`); reinstall affected extensions after updating
-- [~] Local History commands and timeline source (`contrib/localHistory`) ported from VS Code 1.144: Local History: Find Entry to Restore / Compare with File / Compare with Previous / Delete / Restore
+- [~] Local History commands and timeline source (`contrib/localHistory`) ported from VS Code 1.144: Local History: Find Entry to Restore / Compare with File / Compare with Previous / Delete / Restore. Timeline right-click on entries pending (duplicate stand-in provider removed)
 
 - [ ] Pylance (`ms-python.vscode-pylance`) installs and activates but its language server never starts: the Python channel ends at "Starting Pylance language server.", the Python Language Server channel is empty and no second `node.exe` appears; `SIDEX_TRACE_PROCESSES=1` logs the child processes the extension host launches and `SIDEX_TRACE_RPC=1` logs main-thread requests that get no reply for 10 seconds (both in `scripts/ext-host/build.mjs`; basedpyright works as the Python language server meanwhile)
 - [ ] Untested baseline items: Git pull and push, a `tasks.json` task, rebinding a keyboard shortcut

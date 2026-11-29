@@ -3,44 +3,42 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { localize } from '@sidex/base/nls.js';
+import { Codicon } from '@sidex/base/common/codicons.js';
 import { Disposable } from '@sidex/base/common/lifecycle.js';
 import { URI } from '@sidex/base/common/uri.js';
+import { localize } from '@sidex/base/nls.js';
 import { ILanguageService } from '@sidex/editor/common/languages/language.js';
 import { IModelService } from '@sidex/editor/common/services/model.js';
 import { ITextModelService } from '@sidex/editor/common/services/resolverService.js';
+import { ILocalizedString } from '@sidex/platform/action/common/action.js';
+import { ISubmenuItem, MenuId, MenuRegistry } from '@sidex/platform/actions/common/actions.js';
+import { CommandsRegistry, ICommandHandler } from '@sidex/platform/commands/common/commands.js';
+import {
+	Extensions as ConfigurationExtensions,
+	IConfigurationRegistry
+} from '@sidex/platform/configuration/common/configurationRegistry.js';
+import { ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js';
+import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
 import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { IListService } from '@sidex/platform/list/browser/listService.js';
+import { Registry } from '@sidex/platform/registry/common/platform.js';
+import { registerIcon } from '@sidex/platform/theme/common/iconRegistry.js';
 import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
+import { ResourceContextKey } from '../../../common/contextkeys.js';
 import {
 	IWorkbenchContribution,
 	registerWorkbenchContribution2,
 	WorkbenchPhase
 } from '../../../common/contributions.js';
-import { IWorkingCopyHistoryService } from '../../../services/workingCopy/common/workingCopyHistory.js';
-import { GIT_TIMELINE_SCHEME, GitTimelineContentProvider, GitTimelineProvider } from './gitTimelineProvider.js';
-import { LocalHistoryTimelineProvider } from './localHistoryTimelineProvider.js';
-import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
-import { Registry } from '@sidex/platform/registry/common/platform.js';
-import { IViewsRegistry, IViewDescriptor, Extensions as ViewExtensions } from '../../../common/views.js';
-import { VIEW_CONTAINER } from '../../files/browser/explorerViewlet.js';
-import { ITimelineService, TimelinePaneId } from '../common/timeline.js';
-import { TimelineHasProviderContext } from '../common/timelineService.js';
-import { TimelinePane } from './timelinePane.js';
-import {
-	IConfigurationRegistry,
-	Extensions as ConfigurationExtensions
-} from '@sidex/platform/configuration/common/configurationRegistry.js';
-import { ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js';
-import { ISubmenuItem, MenuId, MenuRegistry } from '@sidex/platform/actions/common/actions.js';
-import { ICommandHandler, CommandsRegistry } from '@sidex/platform/commands/common/commands.js';
-import { ResourceContextKey } from '../../../common/contextkeys.js';
-import { Codicon } from '@sidex/base/common/codicons.js';
-import { registerIcon } from '@sidex/platform/theme/common/iconRegistry.js';
-import { ILocalizedString } from '@sidex/platform/action/common/action.js';
-import { IListService } from '@sidex/platform/list/browser/listService.js';
+import { IViewDescriptor, IViewsRegistry, Extensions as ViewExtensions } from '../../../common/views.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IViewsService } from '../../../services/views/common/viewsService.js';
+import { VIEW_CONTAINER } from '../../files/browser/explorerViewlet.js';
 import { getResourceForCommand } from '../../files/browser/files.js';
+import { ITimelineService, TimelinePaneId } from '../common/timeline.js';
+import { TimelineHasProviderContext } from '../common/timelineService.js';
+import { GIT_TIMELINE_SCHEME, GitTimelineContentProvider, GitTimelineProvider } from './gitTimelineProvider.js';
+import { TimelinePane } from './timelinePane.js';
 
 const timelineViewIcon = registerIcon(
 	'timeline-view-icon',
@@ -169,8 +167,7 @@ class TimelineProvidersContribution extends Disposable implements IWorkbenchCont
 		@IWorkspaceContextService contextService: IWorkspaceContextService,
 		@ITextModelService textModelService: ITextModelService,
 		@IModelService modelService: IModelService,
-		@ILanguageService languageService: ILanguageService,
-		@IWorkingCopyHistoryService historyService: IWorkingCopyHistoryService
+		@ILanguageService languageService: ILanguageService
 	) {
 		super();
 		const git = this._register(new GitTimelineProvider(contextService));
@@ -182,9 +179,6 @@ class TimelineProvidersContribution extends Disposable implements IWorkbenchCont
 				new GitTimelineContentProvider(modelService, languageService)
 			)
 		);
-
-		const local = this._register(new LocalHistoryTimelineProvider(historyService));
-		this._register(timelineService.registerTimelineProvider(local));
 	}
 }
 
