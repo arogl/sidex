@@ -118,3 +118,4 @@ Legend:
 - [~] Outline view (Explorer sidebar, breadcrumbs and Go to Symbol outline) ported from VS Code 1.144: `contrib/outline` and `contrib/codeEditor/browser/outline`
 - [~] Inspect Editor Tokens and Scopes, Inspect Key Mappings, Emmet: Expand Abbreviation ported from VS Code 1.144
 - [~] Marketplace installs fetched the wrong platform build on Windows (the Rust rewrite could not read the Worker's URL-safe base64, so Python got a macOS `pet`); reinstall affected extensions after updating
+- [~] Local History commands and timeline source (`contrib/localHistory`) ported from VS Code 1.144: Local History: Find Entry to Restore / Compare with File / Compare with Previous / Delete / Restore
