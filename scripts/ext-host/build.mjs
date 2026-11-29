@@ -13,6 +13,26 @@ if (!fs.existsSync(entry)) {
 	);
 	process.exit(1);
 }
+// With SIDEX_TRACE_PROCESSES=1 the host logs every child process an extension starts (spawn, fork,
+// execFile, exec) with its pid, exit and errors, to stderr. Used to find out why a language server
+// that an extension should launch never appears. Off unless the variable is set.
+const PROCESS_TRACE = `if (process.env.SIDEX_TRACE_PROCESSES) {
+  const __cp = require('child_process');
+  const __short = (v) => { try { return JSON.stringify(v).slice(0, 400); } catch { return String(v); } };
+  for (const __k of ['spawn', 'fork', 'execFile', 'exec']) {
+    const __orig = __cp[__k];
+    __cp[__k] = function (...a) {
+      let c;
+      try { c = __orig.apply(this, a); } catch (e) { console.error('[sidex-trace] ' + __k + ' threw: ' + e.message + ' args=' + __short(a.slice(0, 2))); throw e; }
+      console.error('[sidex-trace] ' + __k + ' pid=' + (c && c.pid) + ' args=' + __short(a.slice(0, 2)));
+      if (c && c.on) {
+        c.on('error', (e) => console.error('[sidex-trace] ' + __k + ' pid=' + c.pid + ' error: ' + e.message));
+        c.on('exit', (code, sig) => console.error('[sidex-trace] ' + __k + ' pid=' + c.pid + ' exit code=' + code + ' signal=' + sig));
+      }
+      return c;
+    };
+  }
+}`;
 const res = await build({
   entryPoints: [entry],
   bundle: true,
@@ -42,7 +62,7 @@ const res = await build({
   alias: { minimist: `${ROOT}/scripts/ext-host/shims/minimist.js`, 'vscode-regexpp': `${ROOT}/scripts/ext-host/shims/vscode-regexpp.js`, '@vscode/proxy-agent': `${ROOT}/scripts/ext-host/shims/proxy-agent.js` },
   external: ['https-proxy-agent', 'http-proxy-agent', '@vscode/windows-process-tree', '@vscode/ripgrep-universal', 'electron', 'fsevents', '@vscode/native-watchdog', '@vscode/spdlog', '@parcel/watcher', 'node-pty', 'native-keymap', '@vscode/windows-registry', 'kerberos', '@vscode/sqlite3'],
   define: { 'import.meta.url': '__importMetaUrl' },
-  banner: { js: "const __importMetaUrl = require('url').pathToFileURL(__filename).href;" },
+  banner: { js: "const __importMetaUrl = require('url').pathToFileURL(__filename).href;\n" + PROCESS_TRACE },
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false } },
   loader: { '.json': 'json' },
 }).catch((e) => { console.error(String(e.message).slice(0, 4000)); process.exit(1); });
