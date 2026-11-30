@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CancellationToken } from '@sidex/base/common/cancellation.js';
+import { Codicon } from '@sidex/base/common/codicons.js';
 import { Emitter, Event } from '@sidex/base/common/event.js';
 import {
 	Disposable,
@@ -12,48 +13,48 @@ import {
 	IDisposable,
 	MutableDisposable
 } from '@sidex/base/common/lifecycle.js';
+import { MarshalledId } from '@sidex/base/common/marshallingIds.js';
+import { Schemas } from '@sidex/base/common/network.js';
 import { URI, UriComponents } from '@sidex/base/common/uri.js';
+import { localize } from '@sidex/base/nls.js';
 import { IRange, Range } from '@sidex/editor/common/core/range.js';
 import * as languages from '@sidex/editor/common/languages.js';
 import { ExtensionIdentifier } from '@sidex/platform/extensions/common/extensions.js';
+import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { Registry } from '@sidex/platform/registry/common/platform.js';
-import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
-import { ICommentController, ICommentService } from '../../contrib/comments/browser/commentService.js';
-import { CommentsPanel } from '../../contrib/comments/browser/commentsView.js';
+import { registerIcon } from '@sidex/platform/theme/common/iconRegistry.js';
+import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
+import { ViewPaneContainer } from '../../browser/parts/views/viewPaneContainer.js';
+import { MarshalledCommentThread } from '../../common/comments.js';
 import {
-	CommentProviderFeatures,
-	ExtHostCommentsShape,
-	ExtHostContext,
-	MainContext,
-	MainThreadCommentsShape,
-	CommentThreadChanges
-} from '../common/extHost.protocol.js';
+	IViewContainersRegistry,
+	IViewDescriptorService,
+	IViewsRegistry,
+	ViewContainer,
+	ViewContainerLocation,
+	Extensions as ViewExtensions
+} from '../../common/views.js';
+import { ICommentController, ICommentService } from '../../contrib/comments/browser/commentService.js';
+import { revealCommentThread } from '../../contrib/comments/browser/commentsController.js';
 import {
 	COMMENTS_VIEW_ID,
 	COMMENTS_VIEW_STORAGE_ID,
 	COMMENTS_VIEW_TITLE
 } from '../../contrib/comments/browser/commentsTreeViewer.js';
-import {
-	ViewContainer,
-	IViewContainersRegistry,
-	Extensions as ViewExtensions,
-	ViewContainerLocation,
-	IViewsRegistry,
-	IViewDescriptorService
-} from '../../common/views.js';
-import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
-import { ViewPaneContainer } from '../../browser/parts/views/viewPaneContainer.js';
-import { Codicon } from '@sidex/base/common/codicons.js';
-import { registerIcon } from '@sidex/platform/theme/common/iconRegistry.js';
-import { localize } from '@sidex/base/nls.js';
-import { MarshalledId } from '@sidex/base/common/marshallingIds.js';
+import { CommentsPanel } from '../../contrib/comments/browser/commentsView.js';
 import { ICellRange } from '../../contrib/notebook/common/notebookRange.js';
-import { Schemas } from '@sidex/base/common/network.js';
-import { IViewsService } from '../../services/views/common/viewsService.js';
-import { MarshalledCommentThread } from '../../common/comments.js';
-import { revealCommentThread } from '../../contrib/comments/browser/commentsController.js';
 import { IEditorService } from '../../services/editor/common/editorService.js';
-import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
+import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
+import { IViewsService } from '../../services/views/common/viewsService.js';
+import {
+	CommentProviderFeatures,
+	CommentThreadChanges,
+	ExtHostCommentsShape,
+	ExtHostContext,
+	MainContext,
+	MainThreadCommentsShape
+} from '../common/extHost.protocol.js';
 
 export class MainThreadCommentThread<T> implements languages.CommentThread<T> {
 	private _input?: languages.CommentInput;
@@ -344,12 +345,13 @@ export class MainThreadCommentController extends Disposable implements ICommentC
 
 	constructor(
 		private readonly _proxy: ExtHostCommentsShape,
-		private readonly _commentService: ICommentService,
 		private readonly _handle: number,
 		private readonly _uniqueId: string,
 		private readonly _id: string,
 		private readonly _label: string,
-		private _features: CommentProviderFeatures
+		private _features: CommentProviderFeatures,
+		@ICommentService private readonly _commentService: ICommentService,
+		@IUriIdentityService private readonly _uriIdentityService: IUriIdentityService
 	) {
 		super();
 	}
@@ -525,7 +527,10 @@ export class MainThreadCommentController extends Disposable implements ICommentC
 		const ret: languages.CommentThread<IRange>[] = [];
 		for (const thread of [...this._threads.keys()]) {
 			const commentThread = this._threads.get(thread)!;
-			if (commentThread.thread.resource === resource.toString()) {
+			if (
+				commentThread.thread.resource &&
+				this._uriIdentityService.extUri.isEqual(URI.parse(commentThread.thread.resource), resource)
+			) {
 				if (commentThread.thread.isDocumentCommentThread()) {
 					ret.push(commentThread.thread);
 				}
@@ -546,7 +551,7 @@ export class MainThreadCommentController extends Disposable implements ICommentC
 		};
 	}
 
-	async getNotebookComments(resource: URI, _token: CancellationToken) {
+	async getNotebookComments(resource: URI, token: CancellationToken) {
 		if (resource.scheme !== Schemas.vscodeNotebookCell) {
 			return {
 				uniqueOwner: this._uniqueId,
@@ -577,7 +582,7 @@ export class MainThreadCommentController extends Disposable implements ICommentC
 		thread: languages.CommentThread,
 		comment: languages.Comment,
 		reaction: languages.CommentReaction,
-		_token: CancellationToken
+		token: CancellationToken
 	): Promise<void> {
 		return this._proxy.$toggleReaction(this._handle, thread.commentThreadHandle, uri, comment, reaction);
 	}
@@ -635,7 +640,8 @@ export class MainThreadComments extends Disposable implements MainThreadComments
 		@IViewsService private readonly _viewsService: IViewsService,
 		@IViewDescriptorService private readonly _viewDescriptorService: IViewDescriptorService,
 		@IUriIdentityService private readonly _uriIdentityService: IUriIdentityService,
-		@IEditorService private readonly _editorService: IEditorService
+		@IEditorService private readonly _editorService: IEditorService,
+		@IInstantiationService private readonly _instantiationService: IInstantiationService
 	) {
 		super();
 		this._proxy = extHostContext.getProxy(ExtHostContext.ExtHostComments);
@@ -655,15 +661,27 @@ export class MainThreadComments extends Disposable implements MainThreadComments
 				controller.activeEditingCommentThread = this._activeEditingCommentThread;
 			})
 		);
+
+		this._register(
+			this._commentService.onResourceHasCommentingRanges(() => {
+				this.registerView();
+			})
+		);
+
+		this._register(
+			this._commentService.onDidUpdateCommentThreads(() => {
+				this.registerView();
+			})
+		);
 	}
 
 	$registerCommentController(handle: number, id: string, label: string, extensionId: string): void {
 		const providerId = `${id}-${extensionId}`;
 		this._handlers.set(handle, providerId);
 
-		const provider = new MainThreadCommentController(
+		const provider = this._instantiationService.createInstance(
+			MainThreadCommentController,
 			this._proxy,
-			this._commentService,
 			handle,
 			providerId,
 			id,
@@ -672,18 +690,6 @@ export class MainThreadComments extends Disposable implements MainThreadComments
 		);
 		this._commentService.registerCommentController(providerId, provider);
 		this._commentControllers.set(handle, provider);
-
-		this._register(
-			this._commentService.onResourceHasCommentingRanges(_e => {
-				this.registerView();
-			})
-		);
-
-		this._register(
-			this._commentService.onDidUpdateCommentThreads(_e => {
-				this.registerView();
-			})
-		);
 
 		this._commentService.setWorkspaceComments(String(handle), []);
 	}
@@ -824,8 +830,9 @@ export class MainThreadComments extends Disposable implements MainThreadComments
 	}
 
 	private registerView() {
-		const commentsPanelAlreadyConstructed = !!this._viewDescriptorService.getViewDescriptorById(COMMENTS_VIEW_ID);
-		if (!commentsPanelAlreadyConstructed) {
+		const commentsViewAlreadyRegistered =
+			Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).getView(COMMENTS_VIEW_ID) !== null;
+		if (!commentsViewAlreadyRegistered) {
 			const VIEW_CONTAINER: ViewContainer = Registry.as<IViewContainersRegistry>(
 				ViewExtensions.ViewContainersRegistry
 			).registerViewContainer(
@@ -861,7 +868,7 @@ export class MainThreadComments extends Disposable implements MainThreadComments
 				VIEW_CONTAINER
 			);
 		}
-		this.registerViewListeners(commentsPanelAlreadyConstructed);
+		this.registerViewListeners(commentsViewAlreadyRegistered);
 	}
 
 	private setComments() {
@@ -893,8 +900,8 @@ export class MainThreadComments extends Disposable implements MainThreadComments
 	 * no listeners for comment threads being set or updated. Listen for the view opening for the
 	 * first time and send it comments then.
 	 */
-	private registerViewListeners(commentsPanelAlreadyConstructed: boolean) {
-		if (!commentsPanelAlreadyConstructed) {
+	private registerViewListeners(commentsViewAlreadyRegistered: boolean) {
+		if (!commentsViewAlreadyRegistered) {
 			this.registerViewOpenedListener();
 		}
 

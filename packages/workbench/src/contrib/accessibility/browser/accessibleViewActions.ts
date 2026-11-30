@@ -12,6 +12,8 @@ import { IDisposable } from '@sidex/base/common/lifecycle.js';
 type AccessibleViewImplementation = (...args: unknown[]) => boolean | void | Promise<void>;
 
 class NoopMultiCommand {
+	constructor(readonly id: string) {}
+
 	private readonly implementations: Array<[number, string, AccessibleViewImplementation]> = [];
 
 	addImplementation(
@@ -32,5 +34,5 @@ class NoopMultiCommand {
 	}
 }
 
-export const AccessibilityHelpAction = new NoopMultiCommand();
-export const AccessibleViewAction = new NoopMultiCommand();
+export const AccessibilityHelpAction = new NoopMultiCommand('editor.action.accessibilityHelp');
+export const AccessibleViewAction = new NoopMultiCommand('editor.action.accessibleView');

@@ -10,6 +10,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 | Area | Notes | Evidence |
 |---|---|---|
 | Call Hierarchy | Call Hierarchy peek view, commands and the provider registry are ported from VS Code 1.144 |  |
+| Comments | Comments are ported from VS Code 1.144 (comment service, editor threads, Comments panel, notebook cell comments); the editor dictation hook is left out |  |
 | Debugging (DAP) | DAP adapters via crates/dap |  |
 | Editor | Monaco editor core (packages/editor, contrib/codeEditor) |  |
 | Extensions | Real Node ext host + WASM runtime |  |
@@ -33,7 +34,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 |---|---|---|
 | AI / Chat / Copilot | Copilot Chat runs through the real extension host (chat participants, language models, tools) and is driven from SideX's own chat view, contrib/sidexChat, since VS Code's contrib/chat UI is not wired. Agent edits, run_in_terminal, MCP stdio, todo list and thinking work; gaps are tracked in TODO.md |  |
 | Custom Editors | contrib/customEditor ported from 1.144 and imported; not yet runtime-tested |  |
-| Notebooks | Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Multi-file diff, notebook comments, inline chat and REPL are left out | `packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts` |
+| Notebooks | Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Multi-file diff, inline chat and REPL are left out | `packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts` |
 | Remote / SSH | SSH/WSL/container connect+exec exist, but NullRemoteAgentService/NullRemoteExtensionsScannerService — no remote ext host | `packages/workbench/src/services/remote/browser/nullRemoteAgentService.ts`, `packages/workbench/src/services/remote/browser/nullRemoteExtensionsScannerService.ts` |
 | Testing | UI + ext-host API wired; relies on extension adapters, no dedicated backend |  |
 | VS Code Chat | VS Code 1.144 chat port in progress. Language model registry and its extension host customer are wired; the chat service, agents, tools and UI are still copied only. SideX chat is contrib/sidexChat |  |
@@ -55,7 +56,6 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 |---|---|---|
 | Agents Voice | VS Code 1.144 voice mode for agent sessions; copied for the chat port, not imported by any entry file |  |
 | Canvases | VS Code 1.144 canvas contract copied because the chat layer references it; not imported by any entry file |  |
-| Comments | contrib/comments exists but imported in no entry file |  |
 | Edit Telemetry | VS Code 1.144 edit telemetry; copied for the chat port, not imported by any entry file |  |
 | External URI Opener | contrib/externalUriOpener defines IExternalUriOpenerService but no implementation is ever registerSingleton'd; not imported by any entry file |  |
 | Git Contrib | VS Code 1.144 contrib/git; copied for the chat port, not imported by any entry file |  |
