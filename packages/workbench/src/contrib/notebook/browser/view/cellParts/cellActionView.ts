@@ -4,14 +4,15 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as DOM from '@sidex/base/browser/dom.js';
-import * as types from '@sidex/base/common/types.js';
 import { EventType as TouchEventType } from '@sidex/base/browser/touch.js';
 import { IActionViewItemProvider } from '@sidex/base/browser/ui/actionbar/actionbar.js';
 import { IActionProvider } from '@sidex/base/browser/ui/dropdown/dropdown.js';
+import type { IManagedHover } from '@sidex/base/browser/ui/hover/hover.js';
 import { getDefaultHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegateFactory.js';
 import { renderLabelWithIcons } from '@sidex/base/browser/ui/iconLabel/iconLabels.js';
 import { IAction } from '@sidex/base/common/actions.js';
 import { ThemeIcon } from '@sidex/base/common/themables.js';
+import * as types from '@sidex/base/common/types.js';
 import {
 	IMenuEntryActionViewItemOptions,
 	MenuEntryActionViewItem,
@@ -19,10 +20,9 @@ import {
 } from '@sidex/platform/actions/browser/menuEntryActionViewItem.js';
 import { MenuItemAction, SubmenuItemAction } from '@sidex/platform/actions/common/actions.js';
 import { IContextMenuService } from '@sidex/platform/contextview/browser/contextView.js';
+import { IHoverService } from '@sidex/platform/hover/browser/hover.js';
 import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
 import { IThemeService } from '@sidex/platform/theme/common/themeService.js';
-import type { IManagedHover } from '@sidex/base/browser/ui/hover/hover.js';
-import { IHoverService } from '@sidex/platform/hover/browser/hover.js';
 
 export class CodiconActionViewItem extends MenuEntryActionViewItem {
 	protected override updateLabel(): void {

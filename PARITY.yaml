@@ -87,21 +87,22 @@ entries:
       - packages/workbench/src/services/remote/browser/nullRemoteExtensionsScannerService.ts
   - id: notebooks
     area: Notebooks
-    status: stubbed
-    summary: 8 Null* notebook services; contrib/notebook not directly imported by an entry file
+    status: partial
+    summary: Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Multi-file diff, notebook comments, inline chat and REPL are left out
     signals:
-      stub_service:
-        - NullNotebookService
-        - NullNotebookEditorService
-        - NullNotebookEditorModelResolverService
-        - NullNotebookKernelService
-        - NullNotebookExecutionStateService
-        - NullNotebookRendererMessagingService
-        - NullNotebookCellStatusBarService
-        - NullNotebookDocumentService
       contrib: contrib/notebook
     evidence:
-      - packages/workbench/src/sidexNullServices.ts
+      - packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts
+  - id: inline-chat
+    area: Inline Chat
+    status: stubbed
+    summary: contrib/inlineChat holds only stand-ins (context keys, a controller that finds nothing, a session service that never starts) so the notebook code compiles
+    signals:
+      stub_service:
+        - NullInlineChatSessionService
+      contrib: contrib/inlineChat
+    evidence:
+      - packages/workbench/src/contrib/inlineChat/browser/inlineChatSessionService.ts
   - id: settings-sync
     area: Settings Sync
     status: stubbed

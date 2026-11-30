@@ -33,6 +33,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 |---|---|---|
 | AI / Chat / Copilot | Copilot Chat runs through the real extension host (chat participants, language models, tools) and is driven from SideX's own chat view, contrib/sidexChat, since VS Code's contrib/chat UI is not wired. Agent edits, run_in_terminal, MCP stdio, todo list and thinking work; gaps are tracked in TODO.md |  |
 | Custom Editors | contrib/customEditor ported from 1.144 and imported; not yet runtime-tested |  |
+| Notebooks | Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Multi-file diff, notebook comments, inline chat and REPL are left out | `packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts` |
 | Remote / SSH | SSH/WSL/container connect+exec exist, but NullRemoteAgentService/NullRemoteExtensionsScannerService — no remote ext host | `packages/workbench/src/services/remote/browser/nullRemoteAgentService.ts`, `packages/workbench/src/services/remote/browser/nullRemoteExtensionsScannerService.ts` |
 | Testing | UI + ext-host API wired; relies on extension adapters, no dedicated backend |  |
 | VS Code Chat | VS Code 1.144 chat port in progress. Language model registry and its extension host customer are wired; the chat service, agents, tools and UI are still copied only. SideX chat is contrib/sidexChat |  |
@@ -43,8 +44,8 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 |---|---|---|
 | Accessible View | NullAccessibleViewService; contrib/accessibility ships only no-op MultiCommand stubs | `packages/workbench/src/sidexNullServices.ts` |
 | Accounts / Sign-in | nullDefaultAccount (packages/platform) — no sign-in |  |
+| Inline Chat | contrib/inlineChat holds only stand-ins (context keys, a controller that finds nothing, a session service that never starts) so the notebook code compiles | `packages/workbench/src/contrib/inlineChat/browser/inlineChatSessionService.ts` |
 | Issue Reporter | NullWorkbenchIssueService; contrib/issue import is commented out in workbench.web.main.ts | `packages/workbench/src/sidexNullServices.ts` |
-| Notebooks | 8 Null* notebook services; contrib/notebook not directly imported by an entry file | `packages/workbench/src/sidexNullServices.ts` |
 | Settings Sync | NullUserDataSyncWorkbenchService + NullUserDataProfileImportExportService — no cross-device sync or profile import/export |  |
 | Simple Browser | NullBrowserViewCDPService (no integrated browser, CDP sessions are refused); contrib/browserView is a stub and not imported | `packages/workbench/src/contrib/browserView/common/browserView.ts` |
 

@@ -3,7 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { VSBuffer, decodeBase64, encodeBase64 } from '@sidex/base/common/buffer.js';
+import { decodeBase64, encodeBase64, VSBuffer } from '@sidex/base/common/buffer.js';
+import { ResourceMap } from '@sidex/base/common/map.js';
 import { Schemas } from '@sidex/base/common/network.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { InstantiationType, registerSingleton } from '@sidex/platform/instantiation/common/extensions.js';
@@ -55,6 +56,7 @@ export function parseMetadataUri(metadata: URI): URI | undefined {
 	}
 
 	const _scheme = decodeBase64(metadata.fragment).toString();
+
 	return metadata.with({ scheme: _scheme, fragment: null });
 }
 
@@ -114,14 +116,41 @@ export interface INotebookDocumentService {
 	removeNotebookDocument(document: INotebookDocument): void;
 }
 
-class NullNotebookDocumentService implements INotebookDocumentService {
+export class NotebookDocumentWorkbenchService implements INotebookDocumentService {
 	declare readonly _serviceBrand: undefined;
 
-	getNotebook(_uri: URI): INotebookDocument | undefined {
-		return undefined;
+	private readonly _documents = new ResourceMap<INotebookDocument>();
+
+	getNotebook(uri: URI): INotebookDocument | undefined {
+		if (uri.scheme === Schemas.vscodeNotebookCell) {
+			const cellUri = parse(uri);
+			if (cellUri) {
+				const document = this._documents.get(cellUri.notebook);
+				if (document) {
+					return document;
+				}
+			}
+		}
+		if (uri.scheme === Schemas.vscodeNotebookCellOutput) {
+			const parsedData = extractCellOutputDetails(uri);
+			if (parsedData) {
+				const document = this._documents.get(parsedData.notebook);
+				if (document) {
+					return document;
+				}
+			}
+		}
+
+		return this._documents.get(uri);
 	}
-	addNotebookDocument(_document: INotebookDocument): void {}
-	removeNotebookDocument(_document: INotebookDocument): void {}
+
+	addNotebookDocument(document: INotebookDocument) {
+		this._documents.set(document.uri, document);
+	}
+
+	removeNotebookDocument(document: INotebookDocument) {
+		this._documents.delete(document.uri);
+	}
 }
 
-registerSingleton(INotebookDocumentService, NullNotebookDocumentService, InstantiationType.Delayed);
+registerSingleton(INotebookDocumentService, NotebookDocumentWorkbenchService, InstantiationType.Delayed);

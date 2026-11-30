@@ -2,42 +2,43 @@
  *  Copyright (c) Microsoft Corporation. All rights reserved.
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
+
+import * as arrays from '@sidex/base/common/arrays.js';
 import { CancellationToken } from '@sidex/base/common/cancellation.js';
 import * as glob from '@sidex/base/common/glob.js';
-import { ResourceSet, ResourceMap } from '@sidex/base/common/map.js';
+import { ResourceMap, ResourceSet } from '@sidex/base/common/map.js';
+import { isNumber } from '@sidex/base/common/types.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { ILogService } from '@sidex/platform/log/common/log.js';
 import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
-import { NotebookEditorWidget } from '../../../notebook/browser/notebookEditorWidget.js';
-import { INotebookService } from '../../../notebook/common/notebookService.js';
-import { INotebookSearchService } from '../../common/notebookSearch.js';
+import { IEditorResolverService } from '../../../../services/editor/common/editorResolverService.js';
+import { QueryBuilder } from '../../../../services/search/common/queryBuilder.js';
 import {
-	INotebookCellMatchWithModel,
-	INotebookFileMatchWithModel,
-	contentMatchesToTextSearchMatches,
-	webviewMatchesToTextSearchMatches
-} from './searchNotebookHelpers.js';
-import {
-	ITextQuery,
-	QueryType,
-	ISearchProgressItem,
+	DEFAULT_MAX_SEARCH_RESULTS,
+	IFolderQuery,
 	ISearchComplete,
 	ISearchConfigurationProperties,
-	pathIncludedInQuery,
+	ISearchProgressItem,
 	ISearchService,
-	IFolderQuery,
-	DEFAULT_MAX_SEARCH_RESULTS
+	ITextQuery,
+	pathIncludedInQuery,
+	QueryType
 } from '../../../../services/search/common/search.js';
-import * as arrays from '@sidex/base/common/arrays.js';
-import { isNumber } from '@sidex/base/common/types.js';
-import { IEditorResolverService } from '../../../../services/editor/common/editorResolverService.js';
-import { INotebookFileMatchNoModel } from '../../common/searchNotebookHelpers.js';
+import { NotebookEditorWidget } from '../../../notebook/browser/notebookEditorWidget.js';
 import { INotebookEditorService } from '../../../notebook/browser/services/notebookEditorService.js';
-import { NotebookPriorityInfo } from '../../common/search.js';
 import { INotebookExclusiveDocumentFilter } from '../../../notebook/common/notebookCommon.js';
-import { QueryBuilder } from '../../../../services/search/common/queryBuilder.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
+import { INotebookService } from '../../../notebook/common/notebookService.js';
+import { INotebookSearchService } from '../../common/notebookSearch.js';
+import { NotebookPriorityInfo } from '../../common/search.js';
+import { INotebookFileMatchNoModel } from '../../common/searchNotebookHelpers.js';
+import {
+	contentMatchesToTextSearchMatches,
+	INotebookCellMatchWithModel,
+	INotebookFileMatchWithModel,
+	webviewMatchesToTextSearchMatches
+} from './searchNotebookHelpers.js';
 
 interface IOpenNotebookSearchResults {
 	results: ResourceMap<INotebookFileMatchWithModel | null>;
@@ -347,6 +348,6 @@ export class NotebookSearchService implements INotebookSearchService {
 
 	private getLocalNotebookWidgets(): Array<NotebookEditorWidget> {
 		const notebookWidgets = this.notebookEditorService.retrieveAllExistingWidgets();
-		return notebookWidgets.filter((val): val is NotebookEditorWidget => !!val && val.hasModel());
+		return notebookWidgets.map(val => val.value).filter((val): val is NotebookEditorWidget => !!val && val.hasModel());
 	}
 }
