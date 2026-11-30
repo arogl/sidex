@@ -18,9 +18,9 @@
  * `extensionGalleryService.queryRawGalleryExtensions`.
  */
 
+import { mergeResults } from './merge';
 import { normalizeMsExtension } from './ms';
 import { normalizeOpenVsxItem } from './openvsx';
-import { mergeResults } from './merge';
 import type { NormalizedExtension } from './types';
 
 // ---------------------------------------------------------------------------
@@ -127,6 +127,13 @@ function toMsGalleryResponse(
 				assetBase = `${origin}/api/asset/${ext.source}/${encodeURIComponent(ext.publisher)}/${encodeURIComponent(ext.name)}/${encodeURIComponent(ext.version)}`;
 			}
 		}
+		// Open VSX reports the real icon location in files.icon (for example
+		// images/icon.svg or resources/logo.png). Guessing icon.png under the
+		// file base 404s for most extensions, so point both icon asset types at
+		// the real URL (already proxied through /api/icon/ by the search path).
+		const openVsxIconSource = ext.source !== 'microsoft' && iconUrl ? iconUrl : undefined;
+		const iconDefaultSource = openVsxIconSource ?? `${assetBase}/Microsoft.VisualStudio.Services.Icons.Default`;
+		const iconSmallSource = openVsxIconSource ?? `${assetBase}/Microsoft.VisualStudio.Services.Icons.Small`;
 		return {
 			extensionId: `${ext.publisher}.${ext.name}`,
 			extensionName: ext.name,
@@ -189,11 +196,11 @@ function toMsGalleryResponse(
 						},
 						{
 							assetType: 'Microsoft.VisualStudio.Services.Icons.Default',
-							source: `${assetBase}/Microsoft.VisualStudio.Services.Icons.Default`
+							source: iconDefaultSource
 						},
 						{
 							assetType: 'Microsoft.VisualStudio.Services.Icons.Small',
-							source: `${assetBase}/Microsoft.VisualStudio.Services.Icons.Small`
+							source: iconSmallSource
 						},
 						{
 							assetType: 'Microsoft.VisualStudio.Services.VsixManifest',
