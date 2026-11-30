@@ -3,21 +3,41 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { createDecorator } from '@sidex/platform/instantiation/common/instantiation.js';
-import { Event, Emitter as _Emitter } from '@sidex/base/common/event.js';
-import type { NotebookEditorWidget } from '../notebookEditorWidget.js';
+import { Dimension } from '@sidex/base/browser/dom.js';
+import { CodeWindow } from '@sidex/base/browser/window.js';
+import { Event } from '@sidex/base/common/event.js';
 import { URI } from '@sidex/base/common/uri.js';
+import { ICodeEditor } from '@sidex/editor/browser/editorBrowser.js';
+import { createDecorator, ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { INotebookEditor, INotebookEditorCreationOptions } from '../notebookBrowser.js';
+import { NotebookEditorWidget } from '../notebookEditorWidget.js';
 
-export const INotebookEditorService = createDecorator<INotebookEditorService>('notebookEditorService');
+export const INotebookEditorService = createDecorator<INotebookEditorService>('INotebookEditorWidgetService');
+
+export interface IBorrowValue<T> {
+	readonly value: T | undefined;
+}
 
 export interface INotebookEditorService {
-	readonly _serviceBrand: undefined;
+	_serviceBrand: undefined;
 
-	readonly onDidAddNotebookEditor: Event<NotebookEditorWidget>;
-	readonly onDidRemoveNotebookEditor: Event<NotebookEditorWidget>;
+	retrieveWidget(
+		accessor: ServicesAccessor,
+		groupId: number,
+		input: { resource: URI; typeId: string },
+		creationOptions?: INotebookEditorCreationOptions,
+		dimension?: Dimension,
+		codeWindow?: CodeWindow
+	): IBorrowValue<INotebookEditor>;
 
-	retrieveWidget(accessor: any, group: any, input: any, creationOptions?: any, dimension?: any): any;
-	retrieveExistingWidgetFromURI(resource: URI): any | undefined;
-	retrieveAllExistingWidgets(): NotebookEditorWidget[];
-	listNotebookEditors(): readonly NotebookEditorWidget[];
+	retrieveExistingWidgetFromURI(resource: URI): IBorrowValue<NotebookEditorWidget> | undefined;
+	retrieveAllExistingWidgets(): IBorrowValue<NotebookEditorWidget>[];
+	readonly onDidAddNotebookEditor: Event<INotebookEditor>;
+	readonly onDidRemoveNotebookEditor: Event<INotebookEditor>;
+	addNotebookEditor(editor: INotebookEditor): void;
+	removeNotebookEditor(editor: INotebookEditor): void;
+	getNotebookEditor(editorId: string): INotebookEditor | undefined;
+	listNotebookEditors(): readonly INotebookEditor[];
+	getNotebookForPossibleCell(editor: ICodeEditor): INotebookEditor | undefined;
+	updateReplContextKey(uri: string): void;
 }
