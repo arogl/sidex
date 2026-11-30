@@ -33,6 +33,7 @@ export const enum AccessibilityVerbositySettingId {
 	SourceControl = 'accessibility.verbosity.sourceControl'
 }
 
+export const accessibilityHelpIsShown = new RawContextKey<boolean>('accessibilityHelpIsShown', false);
 export const accessibleViewIsShown = new RawContextKey<boolean>('accessibleViewIsShown', false);
 export const accessibleViewCurrentProviderId = new RawContextKey<string>('accessibleViewCurrentProviderId', undefined);
 export const accessibleViewOnLastLine = new RawContextKey<boolean>('accessibleViewOnLastLine', false);

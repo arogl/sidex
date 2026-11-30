@@ -30,6 +30,7 @@ import { CodeCellViewModel } from '../../viewModel/codeCellViewModel.js';
 import { MarkupCellViewModel } from '../../viewModel/markupCellViewModel.js';
 import { CellViewModel } from '../../viewModel/notebookViewModelImpl.js';
 import { CellPartsCollection } from '../cellPart.js';
+import { CellComments } from '../cellParts/cellComments.js';
 import { CellContextKeyPart } from '../cellParts/cellContextKeys.js';
 import { CellDecorations } from '../cellParts/cellDecorations.js';
 import { CellDragAndDropController, CellDragAndDropPart } from '../cellParts/cellDnd.js';
@@ -184,7 +185,7 @@ export class MarkupCellRenderer
 		cellInputCollapsedContainer.style.display = 'none';
 		const editorContainer = DOM.append(editorPart, $('.cell-editor-container'));
 		editorPart.style.display = 'none';
-		DOM.append(container, $('.cell-comment-container'));
+		const cellCommentPartContainer = DOM.append(container, $('.cell-comment-container'));
 		const innerContent = DOM.append(container, $('.cell.markdown'));
 		const bottomCellContainer = DOM.append(container, $('.cell-bottom-toolbar-container'));
 
@@ -233,6 +234,9 @@ export class MarkupCellRenderer
 					)
 				),
 				templateDisposables.add(new CellDecorations(this.notebookEditor, rootContainer, decorationContainer)),
+				templateDisposables.add(
+					scopedInstaService.createInstance(CellComments, this.notebookEditor, cellCommentPartContainer)
+				),
 				templateDisposables.add(new CollapsedCellInput(this.notebookEditor, cellInputCollapsedContainer)),
 				templateDisposables.add(new CellFocusPart(container, undefined, this.notebookEditor)),
 				templateDisposables.add(new CellDragAndDropPart(container)),
@@ -373,7 +377,7 @@ export class CodeCellRenderer
 		executionOrderLabel.title = localize('cellExecutionOrderCountLabel', 'Execution Order');
 		const editorPart = DOM.append(cellContainer, $('.cell-editor-part'));
 		const editorContainer = DOM.append(editorPart, $('.cell-editor-container'));
-		DOM.append(container, $('.cell-comment-container'));
+		const cellCommentPartContainer = DOM.append(container, $('.cell-comment-container'));
 
 		// create a special context key service that set the inCompositeEditor-contextkey
 		const editorContextKeyService = templateDisposables.add(this.contextKeyServiceProvider(editorPart));
@@ -461,6 +465,9 @@ export class CodeCellRenderer
 				scopedInstaService.createInstance(CellProgressBar, editorPart, cellInputCollapsedContainer)
 			),
 			templateDisposables.add(new CellDecorations(this.notebookEditor, rootContainer, decorationContainer)),
+			templateDisposables.add(
+				scopedInstaService.createInstance(CellComments, this.notebookEditor, cellCommentPartContainer)
+			),
 			templateDisposables.add(
 				scopedInstaService.createInstance(CellExecutionPart, this.notebookEditor, executionOrderLabel)
 			),

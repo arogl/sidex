@@ -88,7 +88,7 @@ entries:
   - id: notebooks
     area: Notebooks
     status: partial
-    summary: Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Multi-file diff, notebook comments, inline chat and REPL are left out
+    summary: Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Multi-file diff, inline chat and REPL are left out
     signals:
       contrib: contrib/notebook
     evidence:
@@ -135,8 +135,8 @@ entries:
       - packages/workbench/src/sidexNullServices.ts
   - id: comments
     area: Comments
-    status: unwired
-    summary: contrib/comments exists but imported in no entry file
+    status: done
+    summary: Comments are ported from VS Code 1.144 (comment service, editor threads, Comments panel, notebook cell comments); the editor dictation hook is left out
     signals:
       contrib: contrib/comments
   - id: timeline

@@ -53,6 +53,7 @@ import {
 	IWorkingCopyEditorHandler,
 	IWorkingCopyEditorService
 } from '../../../services/workingCopy/common/workingCopyEditorService.js';
+import { COMMENTEDITOR_DECORATION_KEY } from '../../comments/browser/commentReply.js';
 import { INotebookCellStatusBarService } from '../common/notebookCellStatusBarService.js';
 import {
 	CellKind,
@@ -182,9 +183,6 @@ Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane
 	EditorPaneDescriptor.create(NotebookMultiTextDiffEditor, NotebookMultiTextDiffEditor.ID, 'Notebook Diff Editor'),
 	[new SyncDescriptor(NotebookMultiDiffEditorInput)]
 );
-
-// Same value as COMMENTEDITOR_DECORATION_KEY in comments/browser/commentReply.ts (not ported in SideX)
-const COMMENTEDITOR_DECORATION_KEY = 'commenteditordecoration';
 
 class NotebookDiffEditorSerializer implements IEditorSerializer {
 	constructor(@IConfigurationService private readonly _configurationService: IConfigurationService) {}
