@@ -9,21 +9,12 @@ const MAX_RESPONSE_BYTES: usize = 50 * 1024 * 1024; // 50 MB
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 const ALLOWED_HOSTS: &[&str] = &[
-    // SideX marketplace (Open VSX + Microsoft, via the siden.ai Worker)
-    "marketplace.siden.ai",
     // Open VSX
     "open-vsx.org",
     "openvsx.eclipsecontent.org",
-    // Microsoft Marketplace
-    "marketplace.visualstudio.com",
-    "az764295.vo.msecnd.net",
-    "vscode-unpkg.net",
-    "gallery.vsassets.io",
-    "vsmarketplacebadges.dev",
-    "vscode.blob.core.windows.net",
-    // VS Code asset CDN (VSIX packages + icons)
-    "vsassets.io",
     "openvsxorg.blob.core.windows.net",
+    // README badges
+    "vsmarketplacebadges.dev",
     // GitHub (readme images, OAuth, API, codespaces, extension assets)
     "github.com",
     "api.github.com",
