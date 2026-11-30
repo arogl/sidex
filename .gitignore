@@ -121,10 +121,6 @@ extensions-rust/css-language-extension/src/css_data.rs
 extensions-meta.json
 public/builtin-extensions.js
 
-# ── Cloudflare Wrangler (marketplace-proxy dev state) ────────────────────────
-infrastructure/marketplace-proxy/.wrangler/
-infrastructure/marketplace-proxy/node_modules/
-
 # ── Sidex ephemeral state (never commit) ─────────────────────────────────────
 # Memory, bench results, and other generated state live in ~/.sidex/.
 # Only .sidex/rules/ and .sidex/skills/ are meant to be committed.

@@ -63,7 +63,7 @@ RAM savings are most tested on macOS, WKWebView is shared with Safari. On Window
 - Git — status, diff, log, stage, commit, branch, push/pull/fetch, stash, reset
 - Themes — multiple built-in themes from the VSCode catalogue
 - Native OS menus (macOS, Windows, Linux)
-- Extension installation from [Open VSX](https://open-vsx.org/)
+- Extension installation from [Open VSX](https://open-vsx.org/), queried directly: no Microsoft Marketplace and no proxy service to run
 - File watching, file search, full-text search, Rust-backed search index
 - SQLite storage, document management (autosave, undo/redo, encoding)
 - Built-in AI agent — chat, inline diffs, shell commands, multi-file edits; bring your own model provider, no account needed (see [AI Agent](#ai-agent))
@@ -204,7 +204,6 @@ sidex/
 ├── crates/                 # Rust native libraries + extension-sdk
 ├── wasm/                   # Rust wasm-bindgen modules
 ├── extensions-wasm/        # Rust wasm-component extensions
-├── infrastructure/         # deployable edge/ops services (marketplace-proxy)
 └── package.json
 ```
 

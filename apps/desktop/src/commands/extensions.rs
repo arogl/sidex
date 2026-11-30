@@ -1,6 +1,4 @@
 use crate::commands::extension_platform::{read_extension_manifest, ExtensionManifest};
-use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
-use base64::Engine as _;
 use serde::Serialize;
 use sidex_extensions::contributions::{parse_contributions, ContributionPoint};
 use sidex_extensions::installer::{
@@ -151,68 +149,38 @@ fn append_target_platform(url: &str, platform: &str) -> String {
     format!("{base}{sep}targetPlatform={platform}{fragment}")
 }
 
-/// Decodes the base64 segment of a proxy VSIX URL. The Worker writes URL-safe base64 (`-` and `_`), and
-/// older clients wrote the standard alphabet, so accept both.
-fn decode_proxy_b64(b64: &str) -> Option<String> {
-    let bytes = URL_SAFE_NO_PAD
-        .decode(b64)
-        .or_else(|_| STANDARD_NO_PAD.decode(b64))
-        .ok()?;
-    String::from_utf8(bytes).ok()
-}
-
-/// Encodes with the URL-safe alphabet, which is what the Worker produces and its decoder reads.
-fn encode_proxy_b64(text: &str) -> String {
-    URL_SAFE_NO_PAD.encode(text)
-}
-
-/// Rewrites the platform baked into a SideX marketplace proxy VSIX URL.
+/// Rewrites the platform baked into an Open VSX VSIX URL.
 ///
-/// The proxy encodes the upstream Open VSX VSIX URL as base64 in the path
-/// segment `vsix-{base64}`. For platform-specific builds that encoded URL
-/// carries the platform both as a path segment and in the filename, e.g.
+/// For platform-specific builds the URL carries the platform both as a path
+/// segment and in the filename, e.g.
 /// `.../{platform}/{version}/file/{ns}.{name}-{version}@{platform}.vsix`.
-///
-/// The proxy serves whatever platform is encoded there and ignores the
-/// `targetPlatform` query parameter, so to download the correct platform we
-/// decode the base64, swap the platform token, and re-encode. No-op when the
-/// URL is not a proxy VSIX URL or when it already targets `new_platform`.
-fn rewrite_proxy_vsix_platform(url: &str, new_platform: &str) -> String {
-    const SEGMENT: &str = "/vsix-";
-    let Some(seg_idx) = url.find(SEGMENT) else {
+/// Open VSX serves whatever platform the URL names and ignores the
+/// `targetPlatform` query parameter, so to download the right platform we swap
+/// the platform token. No-op when the URL has no `@{platform}.vsix` suffix or
+/// already targets `new_platform`.
+fn rewrite_vsix_platform(url: &str, new_platform: &str) -> String {
+    let (path, query) = match url.find(['?', '#']) {
+        Some(i) => url.split_at(i),
+        None => (url, ""),
+    };
+    let Some(at_idx) = path.rfind('@') else {
         return url.to_string();
     };
-    let b64_start = seg_idx + SEGMENT.len();
-    let rest = &url[b64_start..];
-    let b64_end = rest.find('/').unwrap_or(rest.len());
-    let b64 = &rest[..b64_end];
-    let Some(decoded) = decode_proxy_b64(b64) else {
+    let after_at = &path[at_idx + 1..];
+    let Some(vsix_idx) = after_at.find(".vsix") else {
         return url.to_string();
     };
-    // Extract the old platform from the `@{platform}.vsix` filename suffix.
-    let Some(at_idx) = decoded.rfind('@') else {
-        return url.to_string();
-    };
-    let after_at = &decoded[at_idx + 1..];
-    let vsix_idx = after_at.find(".vsix").unwrap_or(after_at.len());
     let old_platform = &after_at[..vsix_idx];
     if old_platform.is_empty() || old_platform == new_platform {
         return url.to_string();
     }
-    let rewritten = decoded.replace(old_platform, new_platform);
-    log::info!(
-        "rewrote proxy vsix platform: {old_platform} -> {new_platform} (decoded url: {rewritten})"
-    );
-    let new_b64 = encode_proxy_b64(&rewritten);
-    let mut result = String::with_capacity(url.len() + new_b64.len());
-    result.push_str(&url[..b64_start]);
-    result.push_str(&new_b64);
-    result.push_str(&rest[b64_end..]);
-    result
+    let rewritten = path.replace(old_platform, new_platform);
+    log::info!("rewrote vsix platform: {old_platform} -> {new_platform} ({rewritten})");
+    format!("{rewritten}{query}")
 }
 
-/// Builds the platform-specific form of a proxy VSIX URL whose encoded Open
-/// VSX URL carries no platform at all.
+/// Builds the platform-specific form of an Open VSX VSIX URL that names no
+/// platform at all.
 ///
 /// Such a URL, for example
 /// `https://open-vsx.org/api/{ns}/{name}/{version}/file/{ns}.{name}-{version}.vsix`,
@@ -221,19 +189,15 @@ fn rewrite_proxy_vsix_platform(url: &str, new_platform: &str) -> String {
 /// binary. Open VSX serves the platform build at
 /// `.../api/{ns}/{name}/{platform}/{version}/file/{ns}.{name}-{version}@{platform}.vsix`.
 ///
-/// Returns `None` when the URL is not a proxy VSIX URL, is not an Open VSX
-/// download URL of that shape, or already names a platform. The caller must
-/// fall back to the original URL, because many extensions are universal and
-/// have no platform build.
-fn add_platform_to_proxy_vsix(url: &str, platform: &str) -> Option<String> {
-    const SEGMENT: &str = "/vsix-";
-    let seg_idx = url.find(SEGMENT)?;
-    let b64_start = seg_idx + SEGMENT.len();
-    let rest = &url[b64_start..];
-    let b64_end = rest.find('/').unwrap_or(rest.len());
-    let decoded = decode_proxy_b64(&rest[..b64_end])?;
-
-    let (prefix, tail) = decoded.split_once("/api/")?;
+/// Returns `None` when the URL is not an Open VSX download URL of that shape or
+/// already names a platform. The caller must fall back to the original URL,
+/// because many extensions are universal and have no platform build.
+fn add_platform_to_vsix_url(url: &str, platform: &str) -> Option<String> {
+    let (prefix, tail) = url.split_once("/api/")?;
+    let (tail, query) = match tail.find(['?', '#']) {
+        Some(i) => tail.split_at(i),
+        None => (tail, ""),
+    };
     let parts: Vec<&str> = tail.split('/').collect();
     // [namespace, name, version, "file", "{namespace}.{name}-{version}.vsix"]
     let [namespace, name, version, "file", filename] = parts.as_slice() else {
@@ -243,14 +207,9 @@ fn add_platform_to_proxy_vsix(url: &str, platform: &str) -> Option<String> {
     if stem.contains('@') {
         return None;
     }
-    let specific =
-        format!("{prefix}/api/{namespace}/{name}/{platform}/{version}/file/{stem}@{platform}.vsix");
-    let new_b64 = encode_proxy_b64(&specific);
-    let mut result = String::with_capacity(url.len() + new_b64.len());
-    result.push_str(&url[..b64_start]);
-    result.push_str(&new_b64);
-    result.push_str(&rest[b64_end..]);
-    Some(result)
+    Some(format!(
+        "{prefix}/api/{namespace}/{name}/{platform}/{version}/file/{stem}@{platform}.vsix{query}"
+    ))
 }
 
 /// Downloads the first URL that answers with success, in order. Returns the
@@ -282,18 +241,15 @@ async fn download_first_ok(urls: &[String]) -> Result<Vec<u8>, String> {
 
 #[tauri::command]
 pub async fn install_extension_from_url(url: String) -> Result<InstalledExtension, String> {
-    // The SideX marketplace proxy encodes the upstream Open VSX VSIX URL as
-    // base64 in the path (`.../vsix-{base64}/...`). The proxy serves the
-    // platform baked into that base64 segment and ignores the
-    // `targetPlatform` query parameter we append elsewhere, so fix the
-    // encoded platform here - this is the authoritative correction point.
+    // Open VSX serves the platform named in the download URL path and ignores
+    // the `targetPlatform` query parameter, so correct the platform here.
     let platform = current_target_platform();
-    let url = rewrite_proxy_vsix_platform(&url, platform);
+    let url = rewrite_vsix_platform(&url, platform);
     // When the encoded URL names no platform, try the platform build first
     // (extensions with a bundled native binary only have it there) and fall
     // back to the URL as given for universal extensions.
     let mut candidates = Vec::new();
-    if let Some(specific) = add_platform_to_proxy_vsix(&url, platform) {
+    if let Some(specific) = add_platform_to_vsix_url(&url, platform) {
         candidates.push(ensure_target_platform(&specific));
     }
     candidates.push(ensure_target_platform(&url));
@@ -521,51 +477,36 @@ pub async fn extension_get_contributions(
 mod tests {
     use super::*;
 
-    fn proxy_url(platform: &str) -> String {
-        let inner = format!(
+    fn vsix_url(platform: &str) -> String {
+        format!(
             "https://open-vsx.org/api/kilocode/kilo-code/{platform}/7.4.11/file/kilocode.kilo-code-7.4.11@{platform}.vsix"
-        );
-        let b64 = URL_SAFE_NO_PAD.encode(&inner);
-        format!(
-            "https://marketplace.siden.ai/api/asset/openvsx/vsix-{b64}/Microsoft.VisualStudio.Services.VSIXPackage?redirect=true"
         )
     }
 
-    fn decoded_inner(url: &str) -> String {
-        const SEGMENT: &str = "/vsix-";
-        let idx = url.find(SEGMENT).expect("vsix segment");
-        let rest = &url[idx + SEGMENT.len()..];
-        let b64 = &rest[..rest.find('/').unwrap_or(rest.len())];
-        decode_proxy_b64(b64).expect("base64")
-    }
-
-    fn platformless_proxy_url() -> String {
-        let inner =
-            "https://open-vsx.org/api/rust-lang/rust-analyzer/0.4.3096/file/rust-lang.rust-analyzer-0.4.3096.vsix";
-        let b64 = URL_SAFE_NO_PAD.encode(inner);
-        format!(
-            "https://marketplace.siden.ai/api/asset/openvsx/vsix-{b64}/Microsoft.VisualStudio.Services.VSIXPackage?redirect=true"
-        )
-    }
+    const PLATFORMLESS: &str =
+        "https://open-vsx.org/api/rust-lang/rust-analyzer/0.4.3096/file/rust-lang.rust-analyzer-0.4.3096.vsix";
 
     #[test]
     fn adds_the_platform_to_a_platformless_url() {
-        let url = platformless_proxy_url();
-        let specific = add_platform_to_proxy_vsix(&url, "linux-x64").expect("should add platform");
+        let specific =
+            add_platform_to_vsix_url(PLATFORMLESS, "linux-x64").expect("should add platform");
         assert_eq!(
-            decoded_inner(&specific),
+            specific,
             "https://open-vsx.org/api/rust-lang/rust-analyzer/linux-x64/0.4.3096/file/rust-lang.rust-analyzer-0.4.3096@linux-x64.vsix"
         );
-        assert!(
-            specific.ends_with("/Microsoft.VisualStudio.Services.VSIXPackage?redirect=true"),
-            "the rest of the proxy URL is kept"
-        );
+    }
+
+    #[test]
+    fn keeps_the_query_when_adding_a_platform() {
+        let url = format!("{PLATFORMLESS}?x=1");
+        let specific = add_platform_to_vsix_url(&url, "linux-x64").expect("should add platform");
+        assert!(specific.ends_with("@linux-x64.vsix?x=1"));
     }
 
     #[test]
     fn does_not_add_a_platform_when_one_is_present() {
         assert_eq!(
-            add_platform_to_proxy_vsix(&proxy_url("alpine-arm64"), "linux-x64"),
+            add_platform_to_vsix_url(&vsix_url("alpine-arm64"), "linux-x64"),
             None
         );
     }
@@ -573,87 +514,28 @@ mod tests {
     #[test]
     fn does_not_add_a_platform_to_other_urls() {
         assert_eq!(
-            add_platform_to_proxy_vsix("https://example.com/a.vsix", "linux-x64"),
+            add_platform_to_vsix_url("https://example.com/a.vsix", "linux-x64"),
             None
         );
-        let not_open_vsx = URL_SAFE_NO_PAD.encode("https://example.com/files/a.vsix");
-        let url = format!("https://marketplace.siden.ai/api/asset/openvsx/vsix-{not_open_vsx}/x");
-        assert_eq!(add_platform_to_proxy_vsix(&url, "linux-x64"), None);
     }
 
     #[test]
     fn rewrites_mismatched_platform() {
-        let url = proxy_url("alpine-arm64");
-        let rewritten = rewrite_proxy_vsix_platform(&url, "darwin-arm64");
-        assert_ne!(rewritten, url, "URL should change");
-        let decoded = decoded_inner(&rewritten);
-        assert!(
-            decoded.contains("darwin-arm64"),
-            "decoded should contain new platform"
-        );
-        assert!(
-            !decoded.contains("alpine-arm64"),
-            "decoded should not contain old platform"
-        );
+        let rewritten = rewrite_vsix_platform(&vsix_url("alpine-arm64"), "darwin-arm64");
+        assert_eq!(rewritten, vsix_url("darwin-arm64"));
     }
 
     #[test]
     fn no_op_when_already_correct_platform() {
-        let url = proxy_url("darwin-arm64");
-        let rewritten = rewrite_proxy_vsix_platform(&url, "darwin-arm64");
-        assert_eq!(rewritten, url, "should be unchanged");
-    }
-
-    #[test]
-    fn no_op_when_not_proxy_url() {
-        let url = "https://open-vsx.org/api/kilocode/kilo-code/7.4.11/file/kilo-code.vsix";
-        let rewritten = rewrite_proxy_vsix_platform(url, "darwin-arm64");
-        assert_eq!(rewritten, url, "non-proxy URL should be unchanged");
+        let url = vsix_url("darwin-arm64");
+        assert_eq!(rewrite_vsix_platform(&url, "darwin-arm64"), url);
     }
 
     #[test]
     fn no_op_when_no_at_platform_suffix() {
-        // base64 of a URL without the `@{platform}.vsix` filename suffix
-        let inner = "https://open-vsx.org/api/kilocode/kilo-code/7.4.11/file/kilo-code.vsix";
-        let b64 = URL_SAFE_NO_PAD.encode(inner);
-        let url = format!(
-            "https://marketplace.siden.ai/api/asset/openvsx/vsix-{b64}/Microsoft.VisualStudio.Services.VSIXPackage"
-        );
-        let rewritten = rewrite_proxy_vsix_platform(&url, "darwin-arm64");
         assert_eq!(
-            rewritten, url,
-            "URL without @platform suffix should be unchanged"
+            rewrite_vsix_platform(PLATFORMLESS, "darwin-arm64"),
+            PLATFORMLESS
         );
-    }
-
-    #[test]
-    fn rewrites_a_url_safe_encoded_platform() {
-        // The Worker writes URL-safe base64. This inner URL encodes with `_` / `-`, which the standard
-        // alphabet cannot decode, so the platform used to be left as the proxy chose it (darwin on Windows).
-        let inner = "https://open-vsx.org/api/ms-python/python/darwin-x64/2026.1.0/file/ms-python.python-2026.1.0@darwin-x64.vsix?a=>>>??";
-        let b64 = URL_SAFE_NO_PAD.encode(inner);
-        assert!(
-            b64.contains('-') || b64.contains('_'),
-            "test needs URL-safe characters"
-        );
-        assert!(STANDARD_NO_PAD.decode(&b64).is_err());
-        let url = format!(
-            "https://marketplace.siden.ai/api/asset/openvsx/vsix-{b64}/Microsoft.VisualStudio.Services.VSIXPackage?redirect=true"
-        );
-        let rewritten = rewrite_proxy_vsix_platform(&url, "win32-x64");
-        let decoded = decoded_inner(&rewritten);
-        assert!(decoded.contains("/win32-x64/") && decoded.contains("@win32-x64.vsix"));
-        assert!(!decoded.contains("darwin"));
-    }
-
-    #[test]
-    fn still_reads_the_standard_alphabet() {
-        let inner = "https://open-vsx.org/api/a/b/linux-x64/1.0.0/file/a.b-1.0.0@linux-x64.vsix";
-        let url = format!(
-            "https://marketplace.siden.ai/api/asset/openvsx/vsix-{}/x",
-            STANDARD_NO_PAD.encode(inner)
-        );
-        let rewritten = rewrite_proxy_vsix_platform(&url, "win32-x64");
-        assert!(decoded_inner(&rewritten).contains("@win32-x64.vsix"));
     }
 }

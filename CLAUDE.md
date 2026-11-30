@@ -57,7 +57,7 @@ Formatting/linting: **Biome** for JS/TS/JSON, **rustfmt** + **clippy** for Rust,
 
 ## Repository layout (polyglot monorepo)
 
-One Bun workspace (`apps/*`, `packages/*`, `infrastructure/*`) plus **three separate Cargo workspaces**:
+One Bun workspace (`apps/*`, `packages/*`) plus **three separate Cargo workspaces**:
 
 ```text
 apps/desktop/          Rust — the Tauri binary (crate name `sidex`); src/commands/ = the Rust backend
@@ -67,7 +67,6 @@ packages/build/        TS  — build tooling AND the only bun-test target
 crates/                Rust NATIVE libraries + extension-sdk (native Cargo workspace, with apps/desktop)
 wasm/                  Rust wasm-bindgen modules served at /wasm/ (own workspace; tfidf accelerates search scoring — see Gotchas)
 extensions-wasm/       Rust wit-bindgen component extensions (own workspace)
-infrastructure/marketplace-proxy/   TS Cloudflare Worker (edge cache; deploys independently via wrangler)
 extensions/            GENERATED, gitignored — VSCode built-ins cache (scripts/setup-extensions.sh)
 ```
 
@@ -104,7 +103,7 @@ Three Cargo workspaces exist by necessity, not tidiness: Cargo's `[profile.relea
 - **`TODO.md` tracks the Copilot Chat and MCP work.** `[x]` means the maintainer confirmed it in the app, `[~]` means merged but not yet confirmed, `[ ]` means not started. Only mark `[x]` from the maintainer's confirmation, never from a passing test.
 - **`crates/extension-sdk` does not inherit the workspace lints.** Rust 1.100's cargo warns `missing_lints_inheritance` for it. Adding `[lints] workspace = true` fails clippy with about 200 errors, all from the code `wit_bindgen::generate!` writes in `lib.rs` (`unsafe` blocks, which the workspace denies, and `Vec::from_raw_parts` findings); the hand-written `defaults.rs` is already clean. The only ways through are an `allow` on the generated items or a wit-bindgen setting that avoids them, and the project does not silence lints, so leave this warning until that is decided. Don't add the table without it.
 - **CI gotchas:** a pull request that changes only Markdown skips the JS, wasm, formatting and smoke jobs through the `changes` job in each workflow (`.github/actions/detect-code-changes`; a new Markdown-only path must be added to its `DOCS_PATTERN`, and any other file type runs everything); never add a `paths:` filter to a required workflow's `pull_request` trigger (a required check that never reports sticks at "Expected"); skip work with an `if:` on a job instead, as the Clippy workflow does. Required-check names embed matrix values, so editing a matrix renames the check. Actions are pinned to full SHAs with a version comment; keep that when editing workflows. Dependabot config belongs at `.github/dependabot.yml`; any `.yml` under `.github/workflows/` is parsed as a workflow.
-- **Open VSX icons 404 (open, needs follow-up).** The Extensions view loads icons through `marketplace.siden.ai` (a separately deployed Worker, source in `infrastructure/marketplace-proxy`). On Windows every Open VSX icon request 404s: `gallery.ts` hard-codes `icon.png` (`OPEN_VSX_FILENAME_MAP` in `worker.ts`) instead of using Open VSX's `files.icon`, and platform-specific extensions resolve to the wrong variant (e.g. `alpine-arm64` on Windows). The deployed Worker also differs from the repo source (the repo returns a 200 placeholder on a failed icon fetch; the live one returns 404). Fix needs a Worker change plus a redeploy. Follow-up: review how VSCodium points at Open VSX (its `product.json` `extensionsGallery` and Open VSX's own `/vscode/gallery` and `/vscode/asset/...` endpoints) before changing the proxy.
+- **Extensions come from Open VSX only.** `extensionsGallery` (in `apps/workbench/index.html` and the fallback in `product.ts`) points straight at `open-vsx.org/vscode/gallery`, as VSCodium does, and the Rust `MarketplaceClient` defaults to `https://open-vsx.org/api`. SideX does not use the Microsoft Marketplace (its terms limit it to Microsoft's own products) and no longer depends on `marketplace.siden.ai`. The old Cloudflare Worker proxy (`infrastructure/marketplace-proxy`) was removed; nothing needs deploying for extensions.
 
 ## Porting changes from the upstream project
 

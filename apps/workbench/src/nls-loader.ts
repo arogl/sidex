@@ -154,10 +154,7 @@ async function loadFromGallery(extensionId: string): Promise<Translations | null
 		return null;
 	}
 
-	const urls = [
-		`https://marketplace.siden.ai/api/gallery/publishers/${publisher}/vsextensions/${name}/latest/vspackage`,
-		`https://open-vsx.org/api/${publisher}/${name}/latest`
-	];
+	const urls = [`https://open-vsx.org/api/${publisher}/${name}/latest`];
 
 	for (const metaUrl of urls) {
 		try {

@@ -3,9 +3,9 @@
  *  HTTP mode, required domains, and network diagnostics.
  *--------------------------------------------------------------------------------------------*/
 
+import { resolveServerEndpoint } from '../../localServer.js';
 import type { SettingsSection } from '../sidexSettingsPanel.js';
 import { createCustomDropdown } from '../sidexSettingsStyles.js';
-import { resolveServerEndpoint } from '../../localServer.js';
 
 type TauriInvoke = ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null;
 
@@ -20,13 +20,13 @@ interface ProviderStatusInfo {
  * SideX has no account, no hosted app, and no telemetry, so there is no
  * fixed backend to allowlist. What's left are the two external services
  * that exist regardless of which AI provider the user picks:
- *   - the extension marketplace proxy (`extensionsGallery.serviceUrl` in
- *     `src/vs/platform/product/common/product.ts`, backed by Open VSX)
+ *   - the extension marketplace (`extensionsGallery.serviceUrl` in
+ *     `apps/workbench/index.html`, the public Open VSX registry)
  *   - the auto-update feed (`plugins.updater.endpoints` in
  *     `src-tauri/tauri.conf.json`)
  * Keep these in sync with those files if either endpoint moves.
  */
-const FIXED_DOMAINS = ['marketplace.siden.ai', 'cdn.siden.ai'];
+const FIXED_DOMAINS = ['open-vsx.org', 'cdn.siden.ai'];
 
 function isLoopbackHost(host: string): boolean {
 	return host === 'localhost' || host === '127.0.0.1' || host === '::1';
