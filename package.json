@@ -12,7 +12,7 @@
   },
   "homepage": "https://github.com/sidenai/sidex#readme",
   "type": "module",
-  "workspaces": ["apps/*", "packages/*", "infrastructure/*"],
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "prepare": "lefthook install || true",
     "setup": "bun run packages/build/src/extension-meta/cli.ts",
