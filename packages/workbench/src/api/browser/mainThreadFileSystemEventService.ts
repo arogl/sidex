@@ -3,37 +3,37 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { raceCancellation } from '@sidex/base/common/async.js';
+import { CancellationToken, CancellationTokenSource } from '@sidex/base/common/cancellation.js';
 import { DisposableMap, DisposableStore } from '@sidex/base/common/lifecycle.js';
+import Severity from '@sidex/base/common/severity.js';
+import { URI, UriComponents } from '@sidex/base/common/uri.js';
+import { localize } from '@sidex/base/nls.js';
+import { IBulkEditService } from '@sidex/editor/browser/services/bulkEditService.js';
+import { Action2, registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { IDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
+import { IEnvironmentService } from '@sidex/platform/environment/common/environment.js';
 import { FileOperation, IFileService, IWatchOptions } from '@sidex/platform/files/common/files.js';
+import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { ILogService } from '@sidex/platform/log/common/log.js';
+import { NotificationTelemetryId } from '@sidex/platform/notification/common/notificationTelemetry.js';
+import { IProgressService, ProgressLocation } from '@sidex/platform/progress/common/progress.js';
+import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
+import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
 import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
+import {
+	IFileOperationUndoRedoInfo,
+	IWorkingCopyFileOperationParticipant,
+	IWorkingCopyFileService,
+	SourceTargetPair
+} from '../../services/workingCopy/common/workingCopyFileService.js';
 import {
 	ExtHostContext,
 	ExtHostFileSystemEventServiceShape,
 	MainContext,
 	MainThreadFileSystemEventServiceShape
 } from '../common/extHost.protocol.js';
-import { localize } from '@sidex/base/nls.js';
-import {
-	IWorkingCopyFileOperationParticipant,
-	IWorkingCopyFileService,
-	SourceTargetPair,
-	IFileOperationUndoRedoInfo
-} from '../../services/workingCopy/common/workingCopyFileService.js';
-import { IBulkEditService } from '@sidex/editor/browser/services/bulkEditService.js';
-import { IProgressService, ProgressLocation } from '@sidex/platform/progress/common/progress.js';
-import { NotificationTelemetryId } from '@sidex/platform/notification/common/notificationTelemetry.js';
-import { raceCancellation } from '@sidex/base/common/async.js';
-import { CancellationToken, CancellationTokenSource } from '@sidex/base/common/cancellation.js';
-import { IDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
-import Severity from '@sidex/base/common/severity.js';
-import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
-import { Action2, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { ILogService } from '@sidex/platform/log/common/log.js';
-import { IEnvironmentService } from '@sidex/platform/environment/common/environment.js';
-import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
 import { reviveWorkspaceEditDto } from './mainThreadBulkEdits.js';
-import { UriComponents, URI } from '@sidex/base/common/uri.js';
 
 @extHostNamedCustomer(MainContext.MainThreadFileSystemEventService)
 export class MainThreadFileSystemEventService implements MainThreadFileSystemEventServiceShape {
@@ -281,8 +281,33 @@ export class MainThreadFileSystemEventService implements MainThreadFileSystemEve
 		correlate: boolean
 	): Promise<void> {
 		const uri = URI.revive(resource);
+		// Diagnostic: report which step of a watch request is slow (Pylance stall hunt)
+		const slowTimer = setTimeout(
+			() =>
+				console.warn(
+					`[sidex-watch] $watch still pending after 5s: ${extensionId} ${uri.toString(true)} recursive=${unvalidatedOpts.recursive}`
+				),
+			5000
+		);
+		try {
+			return await this._doWatch(extensionId, session, uri, unvalidatedOpts, correlate);
+		} finally {
+			clearTimeout(slowTimer);
+		}
+	}
 
+	private async _doWatch(
+		extensionId: string,
+		session: number,
+		uri: URI,
+		unvalidatedOpts: IWatchOptions,
+		correlate: boolean
+	): Promise<void> {
+		const t0 = Date.now();
 		const canHandleWatcher = await this._fileService.canHandleResource(uri);
+		if (Date.now() - t0 > 2000) {
+			console.warn(`[sidex-watch] canHandleResource took ${Date.now() - t0}ms for ${uri.toString(true)}`);
+		}
 		if (!canHandleWatcher) {
 			this._logService.warn(
 				`MainThreadFileSystemEventService#$watch(): cannot watch resource as its scheme is not handled by the file service (extension: ${extensionId}, path: ${uri.toString(true)})`
@@ -299,7 +324,11 @@ export class MainThreadFileSystemEventService implements MainThreadFileSystemEve
 		// early.
 		if (opts.recursive) {
 			try {
+				const t1 = Date.now();
 				const stat = await this._fileService.stat(uri);
+				if (Date.now() - t1 > 2000) {
+					console.warn(`[sidex-watch] stat took ${Date.now() - t1}ms for ${uri.toString(true)}`);
+				}
 				if (!stat.isDirectory) {
 					opts.recursive = false;
 				}
