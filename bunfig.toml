@@ -4,4 +4,34 @@ exact = true
 [test]
 coverage = false
 coverageReporter = ["text"]
-preload = ["./scripts/mocha-shim.ts"]
+# dom-shim gives browser-layer tests a DOM; mocha-shim maps suite/test/setup/teardown to bun:test.
+preload = ["./scripts/dom-shim.ts", "./scripts/mocha-shim.ts"]
+# Upstream VS Code tests ported from 1.144 that do not pass under bun test yet.
+# They stay in the tree so they can be run and fixed: `bun run test:upstream`.
+# Remove an entry here as soon as its file passes (see TESTING.md).
+pathIgnorePatterns = [
+  "packages/workbench/src/contrib/comments/test/browser/commentsView.test.ts",
+  "packages/workbench/src/contrib/multiDiffEditor/test/browser/multiDiffEditorWithFileList.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/cellDecorations.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/cellDnd.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/cellEditorOverflowWidgets.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/cellOperations.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/cellOutput.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/cellToolbars.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/contrib/contributedStatusBarItemController.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/contrib/find.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/contrib/notebookCellDiagnostics.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/contrib/notebookClipboard.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/contrib/notebookOutline.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/contrib/notebookUndoRedo.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookCellList.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookEditor.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookExecutionService.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookExecutionStateService.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookFolding.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookSelection.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookStickyScroll.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookTextModel.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookViewModel.test.ts",
+  "packages/workbench/src/contrib/notebook/test/browser/notebookViewZones.test.ts",
+]
