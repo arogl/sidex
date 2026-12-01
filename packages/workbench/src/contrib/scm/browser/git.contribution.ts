@@ -63,10 +63,8 @@ import {
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { MergeEditorInput } from '../../mergeEditor/browser/mergeEditorInput.js';
 import { ctxIsMergeEditor } from '../../mergeEditor/common/mergeEditor.js';
-import {
-	buildWorkingTreeDescriptors,
-	MultiDiffEditorInput
-} from '../../multiDiffEditor/browser/multiDiffEditorInput.js';
+import { MultiDiffEditorInput } from '../../multiDiffEditor/browser/multiDiffEditorInput.js';
+import { MultiDiffEditorItem } from '../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import type { ISCMArtifactProvider } from '../common/artifact.js';
 import type {
 	ISCMHistoryItem,
@@ -140,6 +138,24 @@ async function invokeGit<T>(cmd: string, args?: Record<string, unknown>): Promis
 // ─── Git Original File System Provider ──────────────────────────────────────
 
 const GIT_ORIGINAL_SCHEME = 'git-original';
+
+function buildWorkingTreeDescriptors(
+	rootUri: URI,
+	changes: readonly { path: string; status: string }[],
+	originalScheme: string
+): MultiDiffEditorItem[] {
+	return changes.map(change => {
+		const modified = URI.joinPath(rootUri, change.path);
+		const original = URI.from({ scheme: originalScheme, path: `/${change.path}` });
+		if (change.status === 'untracked' || change.status === 'added') {
+			return new MultiDiffEditorItem(undefined, modified, undefined);
+		}
+		if (change.status === 'deleted') {
+			return new MultiDiffEditorItem(original, undefined, undefined);
+		}
+		return new MultiDiffEditorItem(original, modified, undefined);
+	});
+}
 
 /** True for the status strings git_status emits for unmerged entries. */
 function isConflictStatus(status: string | undefined): boolean {
@@ -1450,7 +1466,8 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 						MultiDiffEditorInput,
 						source,
 						'Working Tree Changes',
-						descriptors
+						descriptors,
+						false
 					);
 					// Close any already-open tab for this source so the fresh input (current
 					// changes) opens instead of `editorService.openEditor` reusing the stale one

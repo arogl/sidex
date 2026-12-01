@@ -1,17 +1,27 @@
 /*---------------------------------------------------------------------------------------------
- *  SideX: the upstream file also defines NotebookMultiDiffEditorWidgetInput, which extends the
- *  newer MultiDiffEditorInput. SideX's multi diff editor input has a smaller constructor, so only
- *  the notebook diff input is kept. Opening a multi diff therefore shows the regular notebook
- *  diff. Replace with the upstream file when the multi diff editor is brought up to date.
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
 import { URI } from '@sidex/base/common/uri.js';
+import { ITextModelService } from '@sidex/editor/common/services/resolverService.js';
+import { ITextResourceConfigurationService } from '@sidex/editor/common/services/textResourceConfiguration.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
+import { ITextFileService } from '../../../../services/textfile/common/textfiles.js';
+import { MultiDiffEditorInput } from '../../../multiDiffEditor/browser/multiDiffEditorInput.js';
+import {
+	type IMultiDiffSourceResolver,
+	IMultiDiffSourceResolverService,
+	IResolvedMultiDiffSource
+} from '../../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import { NotebookDiffEditorInput } from '../../common/notebookDiffEditorInput.js';
+import { NotebookEditorInput } from '../../common/notebookEditorInput.js';
+import { NotebookDiffViewModel } from './notebookDiffViewModel.js';
 
 export const NotebookMultiDiffEditorScheme = 'multi-cell-notebook-diff-editor';
 
 export class NotebookMultiDiffEditorInput extends NotebookDiffEditorInput {
+	static override readonly ID: string = 'workbench.input.multiDiffNotebookInput';
 	static override create(
 		instantiationService: IInstantiationService,
 		resource: URI,
@@ -20,13 +30,61 @@ export class NotebookMultiDiffEditorInput extends NotebookDiffEditorInput {
 		originalResource: URI,
 		viewType: string
 	) {
-		return NotebookDiffEditorInput.create(
-			instantiationService,
-			resource,
+		const original = NotebookEditorInput.getOrCreate(instantiationService, originalResource, undefined, viewType);
+		const modified = NotebookEditorInput.getOrCreate(instantiationService, resource, undefined, viewType);
+		return instantiationService.createInstance(
+			NotebookMultiDiffEditorInput,
 			name,
 			description,
-			originalResource,
+			original,
+			modified,
 			viewType
 		);
+	}
+}
+
+export class NotebookMultiDiffEditorWidgetInput extends MultiDiffEditorInput implements IMultiDiffSourceResolver {
+	public static createInput(
+		notebookDiffViewModel: NotebookDiffViewModel,
+		instantiationService: IInstantiationService
+	): NotebookMultiDiffEditorWidgetInput {
+		const multiDiffSource = URI.parse(
+			`${NotebookMultiDiffEditorScheme}:${new Date().getMilliseconds().toString() + Math.random().toString()}`
+		);
+		return instantiationService.createInstance(
+			NotebookMultiDiffEditorWidgetInput,
+			multiDiffSource,
+			notebookDiffViewModel
+		);
+	}
+	constructor(
+		multiDiffSource: URI,
+		private readonly notebookDiffViewModel: NotebookDiffViewModel,
+		@ITextModelService _textModelService: ITextModelService,
+		@ITextResourceConfigurationService _textResourceConfigurationService: ITextResourceConfigurationService,
+		@IInstantiationService _instantiationService: IInstantiationService,
+		@IMultiDiffSourceResolverService _multiDiffSourceResolverService: IMultiDiffSourceResolverService,
+		@ITextFileService _textFileService: ITextFileService
+	) {
+		super(
+			multiDiffSource,
+			undefined,
+			undefined,
+			true,
+			_textModelService,
+			_textResourceConfigurationService,
+			_instantiationService,
+			_multiDiffSourceResolverService,
+			_textFileService
+		);
+		this._register(_multiDiffSourceResolverService.registerResolver(this));
+	}
+
+	canHandleUri(uri: URI): boolean {
+		return uri.toString() === this.multiDiffSource.toString();
+	}
+
+	async resolveDiffSource(_: URI): Promise<IResolvedMultiDiffSource> {
+		return { resources: this.notebookDiffViewModel };
 	}
 }

@@ -88,7 +88,7 @@ entries:
   - id: notebooks
     area: Notebooks
     status: partial
-    summary: Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Multi-file diff, inline chat and REPL are left out
+    summary: Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Notebook multi-file diff is ported; inline chat and REPL are left out
     signals:
       contrib: contrib/notebook
     evidence:
@@ -157,7 +157,7 @@ entries:
   - id: multi-diff
     area: Multi-diff Editor
     status: done
-    summary: MultiDiffEditor pane hosts the multi-diff widget; git.openAllChanges opens one multi-file diff
+    summary: Multi-diff widget (virtualized scroll, file list, actions) and MultiDiffEditor are ported from VS Code 1.144; git.openAllChanges opens one multi-file diff; not yet runtime-tested
     signals:
       contrib: contrib/multiDiffEditor
   - id: custom-editors
