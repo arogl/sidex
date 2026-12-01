@@ -18,7 +18,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 | Keybindings | Chord resolution via crates/keymap |  |
 | Local History | Working-copy history service + timeline provider surfacing per-file snapshots | `packages/workbench/src/services/workingCopy/browser/workingCopyHistoryService.ts`, `packages/workbench/src/contrib/timeline/browser/localHistoryTimelineProvider.ts` |
 | Merge Editor | Three-way MergeEditor pane (verbatim port of contrib/mergeEditor); git opens UU/AA conflicts in it and git.acceptMerge stages the result | `packages/workbench/src/contrib/mergeEditor/browser/mergeEditor.contribution.ts`, `packages/workbench/src/contrib/scm/browser/git.contribution.ts` |
-| Multi-diff Editor | MultiDiffEditor pane hosts the multi-diff widget; git.openAllChanges opens one multi-file diff |  |
+| Multi-diff Editor | Multi-diff widget (virtualized scroll, file list, actions) and MultiDiffEditor are ported from VS Code 1.144; git.openAllChanges opens one multi-file diff; not yet runtime-tested |  |
 | Search | Workspace grep + replace via commands/search.rs |  |
 | Settings / Config | JSONC modify via crates/settings |  |
 | Snippets | contrib/snippets wired |  |
@@ -34,7 +34,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 |---|---|---|
 | AI / Chat / Copilot | Copilot Chat runs through the real extension host (chat participants, language models, tools) and is driven from SideX's own chat view, contrib/sidexChat, since VS Code's contrib/chat UI is not wired. Agent edits, run_in_terminal, MCP stdio, todo list and thinking work; gaps are tracked in TODO.md |  |
 | Custom Editors | contrib/customEditor ported from 1.144 and imported; not yet runtime-tested |  |
-| Notebooks | Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Multi-file diff, inline chat and REPL are left out | `packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts` |
+| Notebooks | Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Notebook multi-file diff is ported; inline chat and REPL are left out | `packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts` |
 | Remote / SSH | SSH/WSL/container connect+exec exist, but NullRemoteAgentService/NullRemoteExtensionsScannerService — no remote ext host | `packages/workbench/src/services/remote/browser/nullRemoteAgentService.ts`, `packages/workbench/src/services/remote/browser/nullRemoteExtensionsScannerService.ts` |
 | Testing | UI + ext-host API wired; relies on extension adapters, no dedicated backend |  |
 | VS Code Chat | VS Code 1.144 chat port in progress. Language model registry and its extension host customer are wired; the chat service, agents, tools and UI are still copied only. SideX chat is contrib/sidexChat |  |

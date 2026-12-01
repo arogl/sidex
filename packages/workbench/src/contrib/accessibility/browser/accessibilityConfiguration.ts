@@ -8,6 +8,7 @@ import { RawContextKey } from '@sidex/platform/contextkey/common/contextkey.js';
 export const enum AccessibilityVerbositySettingId {
 	Terminal = 'accessibility.verbosity.terminal',
 	DiffEditor = 'accessibility.verbosity.diffEditor',
+	MultiDiffEditorFileList = 'accessibility.verbosity.multiDiffEditorFileList',
 	Chat = 'accessibility.verbosity.chat',
 	InlineChat = 'accessibility.verbosity.inlineChat',
 	InlineCompletions = 'accessibility.verbosity.inlineCompletions',
