@@ -1,0 +1,4 @@
+# Console errors the headless boot smoke test tolerates (regular expressions, one per line).
+# Both come from the mocked Tauri bridge / no network, not from the workbench.
+^Failed to load resource: net::ERR_CONNECTION_REFUSED
+Cannot read properties of null \(reading 'body_b64'\)

@@ -26,6 +26,7 @@
     "dev": "bun run setup && bun run build:wasm -- --optional && node --max-old-space-size=8192 node_modules/vite/bin/vite.js --config apps/workbench/vite.config.ts",
     "build": "bun run setup && bun run build:wasm && node --max-old-space-size=12288 node_modules/vite/bin/vite.js build --config apps/workbench/vite.config.ts",
     "postbuild": "bun run packages/build/src/postbuild/cli.ts",
+    "smoke:boot": "node scripts/boot-smoke.mjs",
     "test:upstream": "bun test --config=bunfig.upstream.toml packages/workbench/src/contrib/notebook packages/workbench/src/contrib/comments packages/workbench/src/contrib/multiDiffEditor",
     "parity:check": "bun packages/build/src/parity/cli.ts check",
     "parity:gen": "bun packages/build/src/parity/cli.ts gen",

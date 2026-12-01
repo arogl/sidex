@@ -31,3 +31,9 @@ Known causes of the failures:
 ## Porting tests
 
 When a feature is ported from VS Code, port its tests with it and add any test support files they import (`workbenchTestServices`, `testNotebookEditor`, mocks). The tests are not type-checked by `tsc` (`**/test/**` is excluded from `tsconfig.json`), so run them.
+
+## Headless boot smoke test
+
+`bun run smoke:boot` starts the Vite dev server, opens it in headless Chromium with a mocked Tauri bridge (in-memory file system, a few canned command results) and checks that the workbench boots, the command palette, Settings, Extensions and Explorer open, and nothing logs an unexpected error. It catches missing imports, constructors that throw at startup and views that fail to render. It does not exercise the Rust backend, WebView2 or real extensions.
+
+It needs Playwright and its Chromium (`bunx playwright install chromium`), which are not repo dependencies; set `PLAYWRIGHT_MODULE` or `CHROMIUM_PATH` to use an existing install. Options: `--out <dir>` saves a screenshot per step, `--trace-invokes` and `--list-invokes` show the Tauri commands called. Tolerated console errors are listed in `scripts/boot-smoke.allow`. It is not wired into CI yet.
