@@ -122,6 +122,13 @@ pub fn settings_get(
 /// Update a setting.
 ///
 /// `scope` must be `"user"` or `"workspace"`.
+///
+/// - `remove`: delete the key from the layer instead of setting it. A JSON
+///   `null` is a real value, not a removal.
+/// - `persist`: write the user layer to `settings.json` afterwards (default
+///   `true`). The workbench's own configuration service passes `false`, because
+///   it has already edited `settings.json` itself and this would overwrite that
+///   file with the layer serialised as plain JSON, losing comments and layout.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 pub fn settings_update(
@@ -129,11 +136,16 @@ pub fn settings_update(
     key: String,
     value: Value,
     scope: String,
+    remove: Option<bool>,
+    persist: Option<bool>,
 ) -> Result<(), String> {
+    let remove = remove.unwrap_or(false);
     {
         let mut settings = state.inner.write().map_err(|e| e.to_string())?;
 
         match scope.as_str() {
+            "user" if remove => settings.remove(&key),
+            "workspace" if remove => settings.remove_workspace(&key),
             "user" => settings.set(&key, value),
             "workspace" => settings.set_workspace(&key, value),
             _ => {
@@ -145,7 +157,7 @@ pub fn settings_update(
     }
 
     // Persist user-scope changes so they survive app restarts.
-    if scope == "user" {
+    if scope == "user" && persist.unwrap_or(true) {
         if let Err(e) = state.persist_user_layer() {
             log::warn!("failed to persist user settings: {e}");
         }
