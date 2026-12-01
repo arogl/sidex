@@ -14,7 +14,7 @@ const entryFiles = [
 	path.join(workbenchSrc, 'browser/web.main.ts')
 ];
 
-/** Every `class Null*` name declared under packages/workbench/src. */
+/** Every `class Null*` name declared under packages/workbench/src, outside `test` directories (test doubles are not app stubs). */
 function findStubClasses(): string[] {
 	const found = new Set<string>();
 	const classRe = /\bclass\s+(Null\w+)/g;
@@ -24,7 +24,9 @@ function findStubClasses(): string[] {
 			const full = path.join(dir, name);
 			const stat = fs.statSync(full);
 			if (stat.isDirectory()) {
-				walk(full);
+				if (name !== 'test') {
+					walk(full);
+				}
 			} else if (name.endsWith('.ts')) {
 				const text = fs.readFileSync(full, 'utf-8');
 				for (const m of text.matchAll(classRe)) {
