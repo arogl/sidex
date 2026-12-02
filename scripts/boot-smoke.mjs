@@ -146,7 +146,14 @@ async function main() {
 	}
 
 	const browser = await chromium.launch(chromiumPath ? { executablePath: chromiumPath } : {});
-	const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+	// The mocked get_os_info says linux, so look like Linux whatever the host is. Without this a Windows
+	// host makes the workbench build backslash paths that the in-memory file system does not know, and
+	// startup stalls.
+	const userAgent = opt(
+		'--user-agent',
+		'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+	);
+	const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, userAgent });
 	const pageErrors = [];
 	const consoleErrors = [];
 	const httpErrors = [];
