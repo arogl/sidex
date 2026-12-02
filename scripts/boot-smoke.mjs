@@ -24,6 +24,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,11 +38,29 @@ const chromiumPath = opt('--chromium', process.env.CHROMIUM_PATH || '');
 const externalUrl = opt('--url', '');
 const BOOT_TIMEOUT_MS = 90_000;
 
+// Playwright is not a repo dependency. Look for it in node_modules, then in ~/.cache/sidex-playwright
+// (`npm install --prefix ~/.cache/sidex-playwright playwright`, which keeps it out of the Bun workspace).
 let chromium;
-try {
-	({ chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright'));
-} catch {
-	console.error('boot-smoke: the "playwright" package is not installed. Install it and its Chromium first.');
+const playwrightCandidates = [
+	process.env.PLAYWRIGHT_MODULE,
+	'playwright',
+	join(homedir(), '.cache', 'sidex-playwright', 'node_modules', 'playwright')
+].filter(Boolean);
+for (const candidate of playwrightCandidates) {
+	try {
+		({ chromium } = createRequire(import.meta.url)(candidate));
+		break;
+	} catch {
+		// try the next location
+	}
+}
+if (!chromium) {
+	console.error(
+		'boot-smoke: the "playwright" package was not found (`playwright install` only downloads browsers).\n' +
+			'  npm install --prefix ~/.cache/sidex-playwright playwright\n' +
+			'  node ~/.cache/sidex-playwright/node_modules/playwright/cli.js install chromium\n' +
+			'or set PLAYWRIGHT_MODULE to an existing install.'
+	);
 	process.exit(2);
 }
 
@@ -86,6 +105,8 @@ async function startVite() {
 			'apps/workbench/vite.config.ts',
 			'--port',
 			String(port),
+			'--host',
+			'127.0.0.1', // Vite binds "localhost" by default, which can be ::1 only (Windows), so the 127.0.0.1 probe below never connected
 			'--strictPort'
 		],
 		{ cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }
