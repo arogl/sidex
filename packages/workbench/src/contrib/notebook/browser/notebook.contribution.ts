@@ -342,9 +342,15 @@ export class NotebookContribution extends Disposable implements IWorkbenchContri
 	constructor(
 		@IUndoRedoService undoRedoService: IUndoRedoService,
 		@IConfigurationService configurationService: IConfigurationService,
-		@ICodeEditorService private readonly codeEditorService: ICodeEditorService
+		@ICodeEditorService private readonly codeEditorService: ICodeEditorService,
+		@INotebookService nbs: INotebookService
 	) {
 		super();
+		// INotebookService is a delayed singleton, and its constructor is what handles the `notebooks`
+		// extension point. Touch it at startup so contributed notebook types (the ipynb extension's
+		// jupyter-notebook) are registered before a file is opened, instead of whenever something else
+		// happens to use the service first.
+		void nbs.getContributedNotebookTypes();
 
 		this.updateCellUndoRedoComparisonKey(configurationService, undoRedoService);
 
