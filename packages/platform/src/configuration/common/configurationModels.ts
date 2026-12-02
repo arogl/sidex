@@ -13,6 +13,10 @@ import * as objects from '@sidex/base/common/objects.js';
 import { IExtUri } from '@sidex/base/common/resources.js';
 import * as types from '@sidex/base/common/types.js';
 import { URI, UriComponents } from '@sidex/base/common/uri.js';
+import { FileOperation, IFileService } from '../../files/common/files.js';
+import { ILogService } from '../../log/common/log.js';
+import { Registry } from '../../registry/common/platform.js';
+import { Workspace } from '../../workspace/common/workspace.js';
 import {
 	addToValueTree,
 	ConfigurationTarget,
@@ -35,15 +39,10 @@ import {
 	Extensions,
 	IConfigurationPropertySchema,
 	IConfigurationRegistry,
-	overrideIdentifiersFromKey,
+	IRegisteredConfigurationPropertySchema,
 	OVERRIDE_PROPERTY_REGEX,
-	IRegisteredConfigurationPropertySchema
+	overrideIdentifiersFromKey
 } from './configurationRegistry.js';
-import { FileOperation, IFileService } from '../../files/common/files.js';
-import { ILogService } from '../../log/common/log.js';
-import { Registry } from '../../registry/common/platform.js';
-import { Workspace } from '../../workspace/common/workspace.js';
-import { invoke } from '@tauri-apps/api/core';
 
 function freeze<T>(data: T): T {
 	return Object.isFrozen(data) ? data : objects.deepFreeze(data);
@@ -701,20 +700,10 @@ export class UserSettings extends Disposable {
 	}
 
 	async loadConfiguration(): Promise<ConfigurationModel> {
-		// Bridge to Rust sidex-settings: prefer the user-scope view from the
-		// Rust store so the in-memory Rust state and the TS configuration
-		// model stay consistent. Falls back to direct file read if the Tauri
-		// command is unavailable (e.g. tests, isolated unit contexts).
-		try {
-			const userJson = await invoke<unknown>('settings_get', { section: null, scope: 'user' });
-			const content = userJson && typeof userJson === 'object' ? JSON.stringify(userJson) : '{}';
-			this.parser.parse(content, this.parseOptions);
-			return this.parser.configurationModel;
-		} catch (tauriError) {
-			this.logService.trace(
-				`UserSettings: settings_get bridge failed for ${this.userSettingsResource.toString()}, falling back to file read: ${tauriError}`
-			);
-		}
+		// settings.json is the source of truth, as in VS Code. This used to ask the Rust settings
+		// store for its user layer, which is loaded once at startup: when the store failed to load
+		// the file, or went out of step with it, the workbench showed defaults while the file held
+		// other values, so toggling a setting to the value already in the file wrote nothing.
 		try {
 			const content = await this.fileService.readFile(this.userSettingsResource);
 			this.parser.parse(content.value.toString() || '{}', this.parseOptions);
