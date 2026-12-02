@@ -88,11 +88,12 @@ entries:
   - id: notebooks
     area: Notebooks
     status: partial
-    summary: Notebook editor, view model, services and commands are ported from VS Code 1.144; no ipynb extension or kernels yet, so .ipynb files do not open as notebooks. Notebook multi-file diff is ported; inline chat and REPL are left out
+    summary: Notebook editor, view model, services and commands are ported from VS Code 1.144; the main-thread side of the notebook extension API (documents, editors, kernels, renderers, save participant) is registered, but the ipynb extension is not bundled and no kernel runs, so .ipynb files do not open as notebooks yet. Notebook multi-file diff is ported; inline chat and REPL are left out
     signals:
       contrib: contrib/notebook
     evidence:
       - packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts
+      - packages/workbench/src/api/browser/mainThreadNotebook.ts
   - id: inline-chat
     area: Inline Chat
     status: stubbed
