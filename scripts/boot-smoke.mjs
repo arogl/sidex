@@ -57,8 +57,7 @@ for (const candidate of playwrightCandidates) {
 if (!chromium) {
 	console.error(
 		'boot-smoke: the "playwright" package was not found (`playwright install` only downloads browsers).\n' +
-			'  npm install --prefix ~/.cache/sidex-playwright playwright\n' +
-			'  node ~/.cache/sidex-playwright/node_modules/playwright/cli.js install chromium\n' +
+			'  Run: bun run smoke:setup\n' +
 			'or set PLAYWRIGHT_MODULE to an existing install.'
 	);
 	process.exit(2);
