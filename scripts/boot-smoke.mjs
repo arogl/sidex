@@ -15,6 +15,7 @@
  *   node scripts/boot-smoke.mjs                 start Vite, run the checks
  *   node scripts/boot-smoke.mjs --port 14320    dev server port
  *   node scripts/boot-smoke.mjs --out <dir>     write a screenshot per step
+ *   node scripts/boot-smoke.mjs --boot-timeout 300   seconds to wait for the workbench (default 180)
  *   node scripts/boot-smoke.mjs --url <url>     use a server that is already running
  *   node scripts/boot-smoke.mjs --chromium <p>  Chromium executable (or set CHROMIUM_PATH)
  * PLAYWRIGHT_MODULE=<path> loads Playwright from somewhere other than node_modules.
@@ -36,7 +37,7 @@ const port = Number(opt('--port', '14320'));
 const outDir = opt('--out', '');
 const chromiumPath = opt('--chromium', process.env.CHROMIUM_PATH || '');
 const externalUrl = opt('--url', '');
-const BOOT_TIMEOUT_MS = 90_000;
+const BOOT_TIMEOUT_MS = Number(opt('--boot-timeout', '180')) * 1000; // a cold Vite transform can be slow, especially on Windows
 
 // Playwright is not a repo dependency. Look for it in node_modules, then in ~/.cache/sidex-playwright
 // (`npm install --prefix ~/.cache/sidex-playwright playwright`, which keeps it out of the Bun workspace).
@@ -57,8 +58,7 @@ for (const candidate of playwrightCandidates) {
 if (!chromium) {
 	console.error(
 		'boot-smoke: the "playwright" package was not found (`playwright install` only downloads browsers).\n' +
-			'  npm install --prefix ~/.cache/sidex-playwright playwright\n' +
-			'  node ~/.cache/sidex-playwright/node_modules/playwright/cli.js install chromium\n' +
+			'  Run: bun run smoke:setup\n' +
 			'or set PLAYWRIGHT_MODULE to an existing install.'
 	);
 	process.exit(2);
@@ -280,14 +280,30 @@ async function main() {
 
 	// 1. the workbench starts
 	let booted = false;
+	const bootStart = Date.now();
+	let requests = 0;
+	page.on('request', () => requests++);
+	const heartbeat = setInterval(() => {
+		console.log(`  ...waiting for the workbench: ${Math.round((Date.now() - bootStart) / 1000)}s, ${requests} requests, ${invokes.size} Tauri commands called`);
+	}, 15_000);
 	try {
 		await page.waitForSelector('.monaco-workbench', { timeout: BOOT_TIMEOUT_MS });
 		booted = true;
 	} catch {
 		// reported below
+	} finally {
+		clearInterval(heartbeat);
+	}
+	if (!booted) {
+		console.log(`  workbench did not appear after ${BOOT_TIMEOUT_MS / 1000}s (raise it with --boot-timeout <seconds>)`);
+		console.log(`  page errors: ${JSON.stringify(pageErrors.slice(0, 5))}`);
+		console.log(`  console errors: ${JSON.stringify([...new Set(consoleErrors)].slice(0, 8))}`);
+		console.log(`  HTTP errors: ${JSON.stringify(httpErrors.slice(0, 5))}`);
+		console.log(`  Tauri commands called: ${JSON.stringify([...invokes.keys()])}`);
+		await shot('boot-failed');
 	}
 	record('workbench boots (.monaco-workbench)', booted);
-	const overlay = await page.$('vite-error-overlay');
+	const overlay = await page.$('vite-error-overlay').catch(() => null);
 	record('no Vite error overlay', !overlay, overlay ? (await page.evaluate(() => document.querySelector('vite-error-overlay')?.shadowRoot?.textContent ?? '')).slice(0, 300) : '');
 	await page.waitForTimeout(2000);
 	await shot('1-boot');
