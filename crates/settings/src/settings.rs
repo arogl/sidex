@@ -121,6 +121,30 @@ impl Settings {
         }
     }
 
+    /// Remove `key` from the **user** layer, so the value falls back to the
+    /// workspace layer or the default. A value of JSON `null` is a real value
+    /// and is not the same as removal.
+    pub fn remove(&mut self, key: &str) {
+        let old = self.get_raw(key).cloned();
+        remove_from_layer(&mut self.user_layer, key);
+        if let Some(new) = self.get_raw(key) {
+            if old.as_ref() != Some(new) {
+                self.fire_handlers(key, new);
+            }
+        }
+    }
+
+    /// Remove `key` from the **workspace** layer.
+    pub fn remove_workspace(&mut self, key: &str) {
+        let old = self.get_raw(key).cloned();
+        remove_from_layer(&mut self.workspace_layer, key);
+        if let Some(new) = self.get_raw(key) {
+            if old.as_ref() != Some(new) {
+                self.fire_handlers(key, new);
+            }
+        }
+    }
+
     /// Register a callback that fires when the effective value of `key`
     /// changes.
     pub fn on_change<F>(&mut self, key: &str, handler: F)
@@ -170,6 +194,12 @@ impl Settings {
     }
 }
 
+fn remove_from_layer(layer: &mut Value, key: &str) {
+    if let Some(obj) = layer.as_object_mut() {
+        obj.remove(key);
+    }
+}
+
 fn set_in_layer(layer: &mut Value, key: &str, value: Value) {
     if let Some(obj) = layer.as_object_mut() {
         obj.insert(key.to_owned(), value);
@@ -187,6 +217,36 @@ mod tests {
         let s = Settings::new();
         let size: i64 = s.get("editor.fontSize").unwrap();
         assert_eq!(size, 14);
+    }
+
+    #[test]
+    fn remove_falls_back_to_default() {
+        let mut s = Settings::new();
+        s.set("editor.fontSize", json!(18));
+        s.remove("editor.fontSize");
+        let size: i64 = s.get("editor.fontSize").unwrap();
+        assert_eq!(size, 14);
+        assert!(s.user_layer().get("editor.fontSize").is_none());
+    }
+
+    #[test]
+    fn null_is_a_value_not_a_removal() {
+        let mut s = Settings::new();
+        s.set("python.languageServer", json!(null));
+        assert_eq!(
+            s.user_layer().get("python.languageServer"),
+            Some(&json!(null))
+        );
+    }
+
+    #[test]
+    fn remove_workspace_keeps_the_user_value() {
+        let mut s = Settings::new();
+        s.set("editor.fontSize", json!(18));
+        s.set_workspace("editor.fontSize", json!(22));
+        s.remove_workspace("editor.fontSize");
+        let size: i64 = s.get("editor.fontSize").unwrap();
+        assert_eq!(size, 18);
     }
 
     #[test]

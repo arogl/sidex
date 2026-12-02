@@ -3,149 +3,149 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { URI } from '@sidex/base/common/uri.js';
-import { Event, Emitter } from '@sidex/base/common/event.js';
+import { runWhenWindowIdle } from '@sidex/base/browser/dom.js';
+import { renderAsPlaintext } from '@sidex/base/browser/markdownRenderer.js';
+import { mainWindow } from '@sidex/base/browser/window.js';
+import { equals as arrayEquals, delta, distinct } from '@sidex/base/common/arrays.js';
+import { Barrier, Delayer, Promises, Queue, Throttler } from '@sidex/base/common/async.js';
+import { IStringDictionary } from '@sidex/base/common/collections.js';
+import { toErrorMessage } from '@sidex/base/common/errorMessage.js';
+import { Emitter, Event } from '@sidex/base/common/event.js';
+import { IJSONSchema, IJSONSchemaMap } from '@sidex/base/common/jsonSchema.js';
+import { Disposable, DisposableMap, DisposableStore } from '@sidex/base/common/lifecycle.js';
 import { ResourceMap } from '@sidex/base/common/map.js';
 import { equals } from '@sidex/base/common/objects.js';
-import { Disposable, DisposableMap, DisposableStore } from '@sidex/base/common/lifecycle.js';
-import { Queue, Barrier, Promises, Delayer, Throttler } from '@sidex/base/common/async.js';
+import { mark } from '@sidex/base/common/performance.js';
+import { isUndefined } from '@sidex/base/common/types.js';
+import { URI } from '@sidex/base/common/uri.js';
+import { localize } from '@sidex/base/nls.js';
 import {
-	IJSONContributionRegistry,
-	Extensions as JSONExtensions
-} from '@sidex/platform/jsonschemas/common/jsonContributionRegistry.js';
+	ConfigurationTarget,
+	ConfigurationTargetToString,
+	IConfigurationChange,
+	IConfigurationChangeEvent,
+	IConfigurationData,
+	IConfigurationOverrides,
+	IConfigurationService,
+	IConfigurationUpdateOptions,
+	IConfigurationUpdateOverrides,
+	IConfigurationValue,
+	isConfigurationOverrides,
+	isConfigurationUpdateOverrides
+} from '@sidex/platform/configuration/common/configuration.js';
 import {
-	IWorkspaceContextService,
-	Workspace as BaseWorkspace,
-	WorkbenchState,
-	IWorkspaceFolder,
-	IWorkspaceFoldersChangeEvent,
-	WorkspaceFolder,
-	toWorkspaceFolder,
-	isWorkspaceFolder,
-	IWorkspaceFoldersWillChangeEvent,
-	IEmptyWorkspaceIdentifier,
-	ISingleFolderWorkspaceIdentifier,
-	isSingleFolderWorkspaceIdentifier,
-	isWorkspaceIdentifier,
-	IWorkspaceIdentifier,
-	IAnyWorkspaceIdentifier
-} from '@sidex/platform/workspace/common/workspace.js';
-import {
-	ConfigurationModel,
 	ConfigurationChangeEvent,
+	ConfigurationModel,
 	mergeChanges
 } from '@sidex/platform/configuration/common/configurationModels.js';
 import {
-	IConfigurationChangeEvent,
-	ConfigurationTarget,
-	IConfigurationOverrides,
-	isConfigurationOverrides,
-	IConfigurationData,
-	IConfigurationValue,
-	IConfigurationChange,
-	ConfigurationTargetToString,
-	IConfigurationUpdateOverrides,
-	isConfigurationUpdateOverrides,
-	IConfigurationService,
-	IConfigurationUpdateOptions
-} from '@sidex/platform/configuration/common/configuration.js';
+	allSettings,
+	applicationMachineSettings,
+	applicationSettings,
+	ConfigurationDefaultSource,
+	ConfigurationScope,
+	configurationDefaultsSchemaId,
+	Extensions,
+	IConfigurationPropertySchema,
+	IConfigurationRegistry,
+	isConfigurationDefaultSourceEquals,
+	keyFromOverrideIdentifiers,
+	machineOverridableSettings,
+	machineSettings,
+	OVERRIDE_PROPERTY_PATTERN,
+	resourceLanguageSettingsSchemaId,
+	resourceSettings,
+	windowSettings
+} from '@sidex/platform/configuration/common/configurationRegistry.js';
 import {
 	IPolicyConfiguration,
 	NullPolicyConfiguration,
 	PolicyConfiguration
 } from '@sidex/platform/configuration/common/configurations.js';
-import { Configuration } from '../common/configurationModels.js';
+import { IFileService } from '@sidex/platform/files/common/files.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import {
-	FOLDER_CONFIG_FOLDER_NAME,
-	defaultSettingsSchemaId,
-	userSettingsSchemaId,
-	workspaceSettingsSchemaId,
-	folderSettingsSchemaId,
-	IConfigurationCache,
-	machineSettingsSchemaId,
-	LOCAL_MACHINE_SCOPES,
-	IWorkbenchConfigurationService,
-	RestrictedSettings,
-	PROFILE_SCOPES,
-	LOCAL_MACHINE_PROFILE_SCOPES,
-	profileSettingsSchemaId,
-	APPLY_ALL_PROFILES_SETTING,
-	APPLICATION_SCOPES
-} from '../common/configuration.js';
+	IJSONContributionRegistry,
+	Extensions as JSONExtensions
+} from '@sidex/platform/jsonschemas/common/jsonContributionRegistry.js';
+import { ILogService } from '@sidex/platform/log/common/log.js';
+import { IPolicyService, NullPolicyService } from '@sidex/platform/policy/common/policy.js';
 import { Registry } from '@sidex/platform/registry/common/platform.js';
+import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
+import { IUserDataProfile, IUserDataProfilesService } from '@sidex/platform/userDataProfile/common/userDataProfile.js';
 import {
-	IConfigurationRegistry,
-	Extensions,
-	allSettings,
-	windowSettings,
-	resourceSettings,
-	applicationSettings,
-	machineSettings,
-	machineOverridableSettings,
-	ConfigurationScope,
-	IConfigurationPropertySchema,
-	keyFromOverrideIdentifiers,
-	OVERRIDE_PROPERTY_PATTERN,
-	resourceLanguageSettingsSchemaId,
-	configurationDefaultsSchemaId,
-	applicationMachineSettings,
-	isConfigurationDefaultSourceEquals,
-	ConfigurationDefaultSource
-} from '@sidex/platform/configuration/common/configurationRegistry.js';
+	Workspace as BaseWorkspace,
+	IAnyWorkspaceIdentifier,
+	IEmptyWorkspaceIdentifier,
+	ISingleFolderWorkspaceIdentifier,
+	IWorkspaceContextService,
+	IWorkspaceFolder,
+	IWorkspaceFoldersChangeEvent,
+	IWorkspaceFoldersWillChangeEvent,
+	IWorkspaceIdentifier,
+	isSingleFolderWorkspaceIdentifier,
+	isWorkspaceFolder,
+	isWorkspaceIdentifier,
+	toWorkspaceFolder,
+	WorkbenchState,
+	WorkspaceFolder
+} from '@sidex/platform/workspace/common/workspace.js';
+import { IWorkspaceTrustManagementService } from '@sidex/platform/workspace/common/workspaceTrust.js';
 import {
-	IStoredWorkspaceFolder,
-	isStoredWorkspaceFolder,
-	IWorkspaceFolderCreationData,
 	getStoredWorkspaceFolder,
+	IStoredWorkspaceFolder,
+	IWorkspaceFolderCreationData,
+	isStoredWorkspaceFolder,
 	toWorkspaceFolders
 } from '@sidex/platform/workspaces/common/workspaces.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
-import { ConfigurationEditing, EditableConfigurationTarget } from '../common/configurationEditing.js';
-import {
-	WorkspaceConfiguration,
-	FolderConfiguration,
-	RemoteUserConfiguration,
-	UserConfiguration,
-	DefaultConfiguration,
-	ApplicationConfiguration
-} from './configuration.js';
-import { IJSONSchema, IJSONSchemaMap } from '@sidex/base/common/jsonSchema.js';
-import { mark } from '@sidex/base/common/performance.js';
-import { IRemoteAgentService } from '../../remote/common/remoteAgentService.js';
-import { IFileService } from '@sidex/platform/files/common/files.js';
-import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
+import { invoke } from '@tauri-apps/api/core';
+import { workbenchConfigurationNodeBase } from '../../../common/configuration.js';
 import {
 	IWorkbenchContribution,
 	IWorkbenchContributionsRegistry,
-	WorkbenchPhase,
+	registerWorkbenchContribution2,
 	Extensions as WorkbenchExtensions,
-	registerWorkbenchContribution2
+	WorkbenchPhase
 } from '../../../common/contributions.js';
-import { ILifecycleService, LifecyclePhase } from '../../lifecycle/common/lifecycle.js';
-import { ILogService } from '@sidex/platform/log/common/log.js';
-import { toErrorMessage } from '@sidex/base/common/errorMessage.js';
-import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
-import { IWorkspaceTrustManagementService } from '@sidex/platform/workspace/common/workspaceTrust.js';
-import { delta, distinct, equals as arrayEquals } from '@sidex/base/common/arrays.js';
-import { IStringDictionary } from '@sidex/base/common/collections.js';
-import { IExtensionService } from '../../extensions/common/extensions.js';
 import { IWorkbenchAssignmentService } from '../../assignment/common/assignmentService.js';
-import { isUndefined } from '@sidex/base/common/types.js';
-import { localize } from '@sidex/base/nls.js';
+import { IBrowserWorkbenchEnvironmentService } from '../../environment/browser/environmentService.js';
+import { IWorkbenchEnvironmentService } from '../../environment/common/environmentService.js';
+import { IExtensionService } from '../../extensions/common/extensions.js';
+import { ILifecycleService, LifecyclePhase } from '../../lifecycle/common/lifecycle.js';
+import { fixSettingLinks } from '../../preferences/common/preferencesModels.js';
+import { IRemoteAgentService } from '../../remote/common/remoteAgentService.js';
 import {
 	DidChangeUserDataProfileEvent,
 	IUserDataProfileService
 } from '../../userDataProfile/common/userDataProfile.js';
-import { IPolicyService, NullPolicyService } from '@sidex/platform/policy/common/policy.js';
-import { IUserDataProfile, IUserDataProfilesService } from '@sidex/platform/userDataProfile/common/userDataProfile.js';
+import {
+	APPLICATION_SCOPES,
+	APPLY_ALL_PROFILES_SETTING,
+	defaultSettingsSchemaId,
+	FOLDER_CONFIG_FOLDER_NAME,
+	folderSettingsSchemaId,
+	IConfigurationCache,
+	IWorkbenchConfigurationService,
+	LOCAL_MACHINE_PROFILE_SCOPES,
+	LOCAL_MACHINE_SCOPES,
+	machineSettingsSchemaId,
+	PROFILE_SCOPES,
+	profileSettingsSchemaId,
+	RestrictedSettings,
+	userSettingsSchemaId,
+	workspaceSettingsSchemaId
+} from '../common/configuration.js';
+import { ConfigurationEditing, EditableConfigurationTarget } from '../common/configurationEditing.js';
+import { Configuration } from '../common/configurationModels.js';
 import { IJSONEditingService } from '../common/jsonEditing.js';
-import { IBrowserWorkbenchEnvironmentService } from '../../environment/browser/environmentService.js';
-import { workbenchConfigurationNodeBase } from '../../../common/configuration.js';
-import { mainWindow } from '@sidex/base/browser/window.js';
-import { runWhenWindowIdle } from '@sidex/base/browser/dom.js';
-import { renderAsPlaintext } from '@sidex/base/browser/markdownRenderer.js';
-import { fixSettingLinks } from '../../preferences/common/preferencesModels.js';
-import { invoke } from '@tauri-apps/api/core';
+import {
+	ApplicationConfiguration,
+	DefaultConfiguration,
+	FolderConfiguration,
+	RemoteUserConfiguration,
+	UserConfiguration,
+	WorkspaceConfiguration
+} from './configuration.js';
 
 function getLocalUserConfigurationScopes(
 	userDataProfile: IUserDataProfile,
@@ -1479,7 +1479,16 @@ export class WorkspaceService extends Disposable implements IWorkbenchConfigurat
 				editableConfigurationTarget === EditableConfigurationTarget.WORKSPACE_FOLDER
 					? 'workspace'
 					: 'user';
-			await invoke('settings_update', { key, value: value === undefined ? null : value, scope: scopeForRust });
+			// `undefined` means remove the key. Sending it as `null` stored a real null
+			// (written back to settings.json as `"key": null`), and persisting here would
+			// overwrite the file ConfigurationEditing just edited, dropping its comments.
+			await invoke('settings_update', {
+				key,
+				value: value === undefined ? null : value,
+				scope: scopeForRust,
+				remove: value === undefined,
+				persist: false
+			});
 		} catch (error) {
 			this.logService.trace(`WorkspaceService: settings_update bridge failed for key '${key}': ${error}`);
 		}
