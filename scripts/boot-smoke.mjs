@@ -107,7 +107,7 @@ async function startVite() {
 		await new Promise(r => setTimeout(r, 500));
 	}
 	vite.kill();
-	throw new Error(`Vite did not start in time:\n${log}`);
+	throw new Error(`Vite did not start in time:\n${log.slice(-1500)}`);
 }
 
 const results = [];
@@ -324,7 +324,7 @@ async function main() {
 try {
 	await main();
 } catch (error) {
-	record('smoke test ran', false, String(error).slice(0, 300));
+	record('smoke test ran', false, String(error).slice(0, 2000));
 }
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
