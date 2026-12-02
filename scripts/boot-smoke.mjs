@@ -155,6 +155,10 @@ async function main() {
 	page.on('pageerror', e => pageErrors.push(String(e).slice(0, 400)));
 	page.on('console', m => {
 		if (m.type() === 'error') {
+			// A system Chromium asks for /favicon.ico (Playwright's headless shell does not); the dev server has none.
+			if (m.location().url.endsWith('/favicon.ico')) {
+				return;
+			}
 			consoleErrors.push(m.text().replace(/%c/g, '').slice(0, 400));
 		}
 	});
