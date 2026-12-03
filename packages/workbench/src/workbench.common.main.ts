@@ -240,6 +240,8 @@ import './contrib/codeEditor/browser/inspectKeybindings.js';
 import './contrib/codeEditor/browser/inspectEditorTokens/inspectEditorTokens.js';
 import './contrib/emmet/browser/emmet.contribution.js';
 import './contrib/codeEditor/browser/toggleMinimap.js';
+import './contrib/codeEditor/browser/saveParticipants.js';
+import './contrib/codeActions/browser/codeActions.contribution.js';
 import './contrib/outline/browser/outline.contribution.js';
 import './contrib/localHistory/browser/localHistory.contribution.js';
 import './contrib/comments/browser/comments.contribution.js';
