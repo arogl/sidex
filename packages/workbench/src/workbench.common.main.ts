@@ -244,6 +244,8 @@ import './contrib/outline/browser/outline.contribution.js';
 import './contrib/localHistory/browser/localHistory.contribution.js';
 import './contrib/comments/browser/comments.contribution.js';
 import './contrib/notebook/browser/notebook.contribution.js';
+import './contrib/interactive/browser/interactive.contribution.js';
+import './contrib/replNotebook/browser/repl.contribution.js';
 import './contrib/callHierarchy/browser/callHierarchy.contribution.js';
 import './contrib/typeHierarchy/browser/typeHierarchy.contribution.js';
 import './contrib/codeEditor/browser/outline/documentSymbolsOutline.js';
