@@ -11,11 +11,13 @@ import { URI } from '../../common/uri.js';
 export type ValueCallback<T = any> = (value: T | Promise<T>) => void;
 
 export function toResource(this: any, path: string): URI {
+	// Mocha supplies `this.test`; under bun:test (see scripts/mocha-shim.ts) the running test's name comes from `expect`.
+	const title: string = this?.test?.fullTitle?.() ?? (globalThis as any).expect?.getState?.().currentTestName ?? 'test';
 	if (isWindows) {
-		return URI.file(join('C:\\', btoa(this.test.fullTitle()), path));
+		return URI.file(join('C:\\', btoa(title), path));
 	}
 
-	return URI.file(join('/', btoa(this.test.fullTitle()), path));
+	return URI.file(join('/', btoa(title), path));
 }
 
 export function suiteRepeat(n: number, description: string, callback: (this: any) => void): void {
