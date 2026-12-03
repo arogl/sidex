@@ -93,7 +93,7 @@ pub async fn install_extension(vsix_path: String) -> Result<InstalledExtension, 
 /// This function:
 ///
 /// - leaves the URL untouched when it already carries a matching
-///   `targetPlatform`,
+///   `targetPlatform`, or `universal`/`web` (an extension built for every platform),
 /// - **replaces** a mismatched `targetPlatform` value with the current
 ///   platform (instead of trusting the frontend's selection), and
 /// - appends `targetPlatform=<current>` when the URL has none.
@@ -101,6 +101,9 @@ fn ensure_target_platform(url: &str) -> String {
     let platform = current_target_platform();
     match extract_target_platform(url) {
         Some(existing) if existing == platform => url.to_string(),
+        // `universal` and `web` name an extension built for every platform, not the wrong OS, so a
+        // platform build of it does not exist and replacing the value gives a 404.
+        Some("universal" | "web") => url.to_string(),
         Some(existing) => {
             log::info!(
                 "replacing mismatched targetPlatform='{existing}' with '{platform}' in download url"
@@ -485,6 +488,29 @@ mod tests {
 
     const PLATFORMLESS: &str =
         "https://open-vsx.org/api/rust-lang/rust-analyzer/0.4.3096/file/rust-lang.rust-analyzer-0.4.3096.vsix";
+
+    #[test]
+    fn keeps_a_universal_target_platform() {
+        let url = "https://open-vsx.org/vscode/asset/ms-toolsai/jupyter-renderers/1.3.0/Microsoft.VisualStudio.Services.VSIXPackage?redirect=true&targetPlatform=universal";
+        assert_eq!(ensure_target_platform(url), url);
+        let web = url.replace("universal", "web");
+        assert_eq!(ensure_target_platform(&web), web);
+    }
+
+    #[test]
+    fn replaces_another_operating_systems_platform() {
+        let other = if current_target_platform() == "linux-x64" {
+            "darwin-arm64"
+        } else {
+            "linux-x64"
+        };
+        let url = format!("https://open-vsx.org/vscode/asset/a/b/1.0.0/x?targetPlatform={other}");
+        let fixed = ensure_target_platform(&url);
+        assert!(
+            fixed.ends_with(&format!("targetPlatform={}", current_target_platform())),
+            "{fixed}"
+        );
+    }
 
     #[test]
     fn adds_the_platform_to_a_platformless_url() {
