@@ -7,6 +7,7 @@
 
 import { RawContextKey } from '@sidex/platform/contextkey/common/contextkey.js';
 
+export const INLINE_CHAT_ID = 'editor.contrib.inlineChatController';
 export const CTX_INLINE_CHAT_FOCUSED = new RawContextKey<boolean>('inlineChatFocused', false);
 export const CTX_INLINE_CHAT_VISIBLE = new RawContextKey<boolean>('inlineChatVisible', false);
 export const CTX_INLINE_CHAT_REQUEST_IN_PROGRESS = new RawContextKey<boolean>('inlineChatRequestInProgress', false);

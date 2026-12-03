@@ -16,6 +16,8 @@ export class InlineChatController {
 		return undefined;
 	}
 
+	acceptSession(): void {}
+
 	focus(): void {}
 
 	reveal(): void {}

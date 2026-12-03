@@ -169,8 +169,8 @@ entries:
       contrib: contrib/customEditor
   - id: interactive
     area: Interactive Window
-    status: unwired
-    summary: contrib/interactive not imported
+    status: partial
+    summary: contrib/interactive and contrib/replNotebook ported from 1.144 and imported (Jupyter's Create Interactive Window command); inline chat is a stand-in, so accepting an inline chat session on execute does nothing; not yet runtime-tested
     signals:
       contrib: contrib/interactive
   - id: simple-browser

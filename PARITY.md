@@ -34,6 +34,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 |---|---|---|
 | AI / Chat / Copilot | Copilot Chat runs through the real extension host (chat participants, language models, tools) and is driven from SideX's own chat view, contrib/sidexChat, since VS Code's contrib/chat UI is not wired. Agent edits, run_in_terminal, MCP stdio, todo list and thinking work; gaps are tracked in TODO.md |  |
 | Custom Editors | contrib/customEditor ported from 1.144 and imported; not yet runtime-tested |  |
+| Interactive Window | contrib/interactive and contrib/replNotebook ported from 1.144 and imported (Jupyter's Create Interactive Window command); inline chat is a stand-in, so accepting an inline chat session on execute does nothing; not yet runtime-tested |  |
 | Notebooks | Notebook editor, view model, services and commands are ported from VS Code 1.144; the main-thread side of the notebook extension API (documents, editors, kernels, renderers, save participant) is registered and the built-in ipynb extension supplies the serializer, so .ipynb files open as notebooks (confirmed on Windows). No kernel runs, so cells cannot be executed. Notebook multi-file diff is ported; inline chat and REPL are left out | `packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts`, `packages/workbench/src/api/browser/mainThreadNotebook.ts` |
 | Remote / SSH | SSH/WSL/container connect+exec exist, but NullRemoteAgentService/NullRemoteExtensionsScannerService — no remote ext host | `packages/workbench/src/services/remote/browser/nullRemoteAgentService.ts`, `packages/workbench/src/services/remote/browser/nullRemoteExtensionsScannerService.ts` |
 | Testing | UI + ext-host API wired; relies on extension adapters, no dedicated backend |  |
@@ -60,7 +61,6 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 | External URI Opener | contrib/externalUriOpener defines IExternalUriOpenerService but no implementation is ever registerSingleton'd; not imported by any entry file |  |
 | Git Contrib | VS Code 1.144 contrib/git; copied for the chat port, not imported by any entry file |  |
 | GitHub Link Presentation | VS Code 1.144 GitHub link presentation and hovers; copied for the chat port, not imported by any entry file |  |
-| Interactive Window | contrib/interactive not imported |  |
 | MCP | VS Code 1.144 MCP registry, discovery and views are copied but not imported by any entry file. Stdio servers from mcp.json do work through a SideX-native contribution (contrib/chat/browser/tools/mcpTools.contribution.ts) that registers each server tool with the tools service; http/sse, extension-provided servers, OAuth and an MCP view are not done (see TODO.md) |  |
 | Onboarding | VS Code 1.144 onboarding scenarios; copied for the chat port, not imported by any entry file |  |
 | Speech | VS Code 1.144 speech service and voice providers; copied for the chat port, not imported by any entry file |  |
