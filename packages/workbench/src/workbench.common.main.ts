@@ -125,6 +125,7 @@ import './services/assignment/common/assignmentService.js';
 import './services/outline/browser/outlineService.js';
 import './services/languageDetection/browser/languageDetectionWorkerServiceImpl.js';
 import '@sidex/editor/common/services/languageFeaturesService.js';
+import '@sidex/editor/common/services/semanticTokensStylingService.js';
 import '@sidex/editor/common/services/treeViewsDndService.js';
 import './services/textMate/browser/textMateTokenizationFeature.contribution.js';
 import './services/treeSitter/browser/treeSitter.contribution.js';

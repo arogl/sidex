@@ -24,3 +24,20 @@ if (typeof g.window === 'undefined') {
 		}
 	}
 }
+
+// Bun defines a global `postMessage` (a worker API) that does nothing on the main
+// thread, and `addEventListener`. platform.ts then picks `setTimeout0IsFaster`
+// and waits for a `message` event that never comes, which stalls the virtual-time
+// scheduler used by runWithFakedTimers. Deliver the event ourselves, on the real
+// setImmediate so a faked setTimeout cannot swallow it.
+{
+	const realSetImmediate = setImmediate;
+	g.postMessage = (data: unknown) => {
+		realSetImmediate(() => {
+			const event = new Event('message') as Event & { data?: unknown; source?: unknown };
+			event.data = data;
+			event.source = globalThis;
+			(globalThis as unknown as EventTarget).dispatchEvent(event);
+		});
+	};
+}
