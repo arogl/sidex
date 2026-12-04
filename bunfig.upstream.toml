@@ -5,7 +5,7 @@ exact = true
 coverage = false
 coverageReporter = ["text"]
 preload = ["./scripts/dom-shim.ts", "./scripts/mocha-shim.ts"]
-# These two files hang (an endless fake-timer loop under bun), so even this run skips them.
+# These two files hang (never finish under the fake clock), so even this run skips them.
 pathIgnorePatterns = [
   "packages/workbench/src/contrib/notebook/test/browser/cellOperations.test.ts",
   "packages/workbench/src/contrib/notebook/test/browser/notebookTextModel.test.ts",
