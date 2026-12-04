@@ -21,12 +21,14 @@ bun run test:upstream
 
 `bunfig.upstream.toml` skips only the two files that hang. When a listed file passes, remove it from `pathIgnorePatterns`.
 
-Known causes of the failures:
+Known causes of the files that still fail:
 
-- **Leaked disposables from fake timers.** Notebook tests wrap their body in `runWithFakedTimers`; under bun the virtual-time processor is reported as an undisposed disposable.
-- **`currentTest.file is not set`.** The mocha shim has no `this.currentTest.file`, which some tests read.
-- **`Canceled`.** Tree and comment view tests that cancel a delayed task during disposal.
-- **Hangs.** `cellOperations.test.ts` and `notebookTextModel.test.ts` loop forever under the fake clock.
+- **`currentTest.file is not set`** (`notebookStickyScroll.test.ts`). `base/test/common/snapshot.ts` reads `this.currentTest.file`, which the mocha shim does not provide.
+- **No canvas** (`cellEditorOverflowWidgets.test.ts`). happy-dom returns `null` from `canvas.getContext('2d')`, so `canvasCtx.clearRect` throws.
+- **One failing assertion** (`cellToolbars.test.ts`, 1 of 11) and failures in `commentsView.test.ts` (3 of 3) and `multiDiffEditorWithFileList.test.ts` (2 of 10).
+- **Hangs.** `cellOperations.test.ts` and `notebookTextModel.test.ts` never finish, so `bunfig.upstream.toml` skips them.
+
+Fake timers work under bun (the dom shim delivers `postMessage`, which `setTimeout0` waits on), so `runWithFakedTimers` tests run.
 
 ## Porting tests
 
