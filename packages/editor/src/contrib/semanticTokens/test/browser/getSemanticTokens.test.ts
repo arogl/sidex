@@ -45,7 +45,7 @@ suite('getSemanticTokens', () => {
 		const textModel = disposables.add(createTextModel('example', 'testLang'));
 
 		await getDocumentSemanticTokens(registry, textModel, null, null, CancellationToken.None).then(
-			res => {
+			() => {
 				assert.fail();
 			},
 			err => {
