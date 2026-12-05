@@ -235,8 +235,28 @@ async function main() {
 				const prefix = path === '/' ? '/' : `${path}/`;
 				const child = p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/') && p !== path;
 				return [
-					...[...dirs].filter(child).map(p => ({ name: p.slice(prefix.length), path: p, is_dir: true, is_file: false, is_symlink: false, size: 0, modified: now })),
-					...[...files.keys()].filter(child).map(p => ({ name: p.slice(prefix.length), path: p, is_dir: false, is_file: true, is_symlink: false, size: files.get(p).length, modified: now }))
+					...[...dirs]
+						.filter(child)
+						.map(p => ({
+							name: p.slice(prefix.length),
+							path: p,
+							is_dir: true,
+							is_file: false,
+							is_symlink: false,
+							size: 0,
+							modified: now
+						})),
+					...[...files.keys()]
+						.filter(child)
+						.map(p => ({
+							name: p.slice(prefix.length),
+							path: p,
+							is_dir: false,
+							is_file: true,
+							is_symlink: false,
+							size: files.get(p).length,
+							modified: now
+						}))
 				];
 			},
 			remove: ({ path }) => {
@@ -295,7 +315,9 @@ async function main() {
 	let requests = 0;
 	page.on('request', () => requests++);
 	const heartbeat = setInterval(() => {
-		console.log(`  ...waiting for the workbench: ${Math.round((Date.now() - bootStart) / 1000)}s, ${requests} requests, ${invokes.size} Tauri commands called`);
+		console.log(
+			`  ...waiting for the workbench: ${Math.round((Date.now() - bootStart) / 1000)}s, ${requests} requests, ${invokes.size} Tauri commands called`
+		);
 	}, 15_000);
 	try {
 		await page.waitForSelector('.monaco-workbench', { timeout: BOOT_TIMEOUT_MS });
@@ -315,7 +337,16 @@ async function main() {
 	}
 	record('workbench boots (.monaco-workbench)', booted);
 	const overlay = await page.$('vite-error-overlay').catch(() => null);
-	record('no Vite error overlay', !overlay, overlay ? (await page.evaluate(() => document.querySelector('vite-error-overlay')?.shadowRoot?.textContent ?? '')).slice(0, 300) : '');
+	record(
+		'no Vite error overlay',
+		!overlay,
+		overlay
+			? (await page.evaluate(() => document.querySelector('vite-error-overlay')?.shadowRoot?.textContent ?? '')).slice(
+					0,
+					300
+				)
+			: ''
+	);
 	await page.waitForTimeout(2000);
 	await shot('1-boot');
 
@@ -338,9 +369,38 @@ async function main() {
 		await shot(name.replace(/\W+/g, '-'));
 	};
 
-	await step('command palette opens (F1)', ['F1'], '.quick-input-widget:not([style*="display: none"]) .quick-input-list');
+	await step(
+		'command palette opens (F1)',
+		['F1'],
+		'.quick-input-widget:not([style*="display: none"]) .quick-input-list'
+	);
 	await page.keyboard.press('Escape');
 	await step('Settings editor opens (Ctrl+,)', ['Control+Comma'], '.settings-editor');
+	// a search with no hits must leave the search box usable, and clearing it must restore the list
+	{
+		const name = 'Settings search with no results can be cleared';
+		try {
+			await page.waitForTimeout(1000);
+			await page.keyboard.type('zzqqxxnothing');
+			await page.waitForSelector('.settings-editor.no-results', { timeout: 10_000 });
+			const searchBoxVisible = await page.evaluate(() => {
+				const e = document.querySelector('.settings-editor .search-container');
+				if (!e) {
+					return false;
+				}
+				const r = e.getBoundingClientRect();
+				return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden';
+			});
+			await shot('settings-no-results');
+			await page.keyboard.press('Control+KeyA');
+			await page.keyboard.press('Backspace');
+			await page.waitForSelector('.settings-editor:not(.no-results)', { timeout: 10_000 });
+			const rows = await page.locator('.settings-editor .settings-tree-container .monaco-list-row').count();
+			record(name, searchBoxVisible && rows > 0, `search box visible: ${searchBoxVisible}, rows after clear: ${rows}`);
+		} catch (error) {
+			record(name, false, String(error).split('\n')[0].slice(0, 160));
+		}
+	}
 	// close the Settings editor so focus is back in the workbench
 	await page.keyboard.press('Control+KeyW');
 	await page.waitForTimeout(500);
@@ -354,7 +414,9 @@ async function main() {
 	record(
 		'no unexpected console errors',
 		unexpected.length === 0,
-		unexpected.length ? `${unexpected.length} distinct; first: ${unexpected[0].slice(0, 200)}` : `${new Set(consoleErrors).size} allowed`
+		unexpected.length
+			? `${unexpected.length} distinct; first: ${unexpected[0].slice(0, 200)}`
+			: `${new Set(consoleErrors).size} allowed`
 	);
 	if (unexpected.length) {
 		for (const e of unexpected.slice(0, 20)) {
