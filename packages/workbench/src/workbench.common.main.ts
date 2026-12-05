@@ -236,6 +236,7 @@ import './contrib/codeEditor/browser/toggleRenderWhitespace.js';
 import './contrib/codeEditor/browser/toggleRenderControlCharacter.js';
 import './contrib/codeEditor/browser/toggleMultiCursorModifier.js';
 import './contrib/codeEditor/browser/toggleColumnSelection.js';
+import './contrib/codeEditor/browser/editorFeatures.js';
 import './contrib/codeEditor/browser/toggleOvertype.js';
 import './contrib/codeEditor/browser/inspectKeybindings.js';
 import './contrib/codeEditor/browser/inspectEditorTokens/inspectEditorTokens.js';
