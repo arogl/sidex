@@ -32,9 +32,9 @@ import * as platform from '@sidex/base/common/platform.js';
 import { StopWatch } from '@sidex/base/common/stopwatch.js';
 import { ThemeIcon } from '@sidex/base/common/themables.js';
 import { URI } from '@sidex/base/common/uri.js';
+import { localize } from '@sidex/base/nls.js';
 import { ILanguageService } from '@sidex/editor/common/languages/language.js';
 import { ITextResourceConfigurationService } from '@sidex/editor/common/services/textResourceConfiguration.js';
-import { localize } from '@sidex/base/nls.js';
 import { ICommandService } from '@sidex/platform/commands/common/commands.js';
 import {
 	ConfigurationTarget,
@@ -67,7 +67,6 @@ import {
 	IUserDataSyncEnablementService,
 	IUserDataSyncService
 } from '@sidex/platform/userDataSync/common/nullUserDataSync.js';
-import { SyncStatus } from '../../../services/userDataSync/common/userDataSync.js';
 import { IWorkspaceTrustManagementService } from '@sidex/platform/workspace/common/workspaceTrust.js';
 import { registerNavigableContainer } from '../../../browser/actions/widgetNavigationCommands.js';
 import { EditorPane } from '../../../browser/parts/editor/editorPane.js';
@@ -94,7 +93,7 @@ import {
 import { SettingsEditor2Input } from '../../../services/preferences/common/preferencesEditorInput.js';
 import { nullRange, Settings2EditorModel } from '../../../services/preferences/common/preferencesModels.js';
 import { IUserDataProfileService } from '../../../services/userDataProfile/common/userDataProfile.js';
-import { IUserDataSyncWorkbenchService } from '../../../services/userDataSync/common/userDataSync.js';
+import { IUserDataSyncWorkbenchService, SyncStatus } from '../../../services/userDataSync/common/userDataSync.js';
 import { SuggestEnabledInput } from '../../codeEditor/browser/suggestEnabledInput/suggestEnabledInput.js';
 import {
 	ADVANCED_SETTING_TAG,
@@ -124,8 +123,8 @@ import {
 	SETTINGS_EDITOR_COMMAND_TOGGLE_AI_SEARCH,
 	STRING_MATCH_SEARCH_PROVIDER_NAME,
 	TF_IDF_SEARCH_PROVIDER_NAME,
-	WorkbenchSettingsEditorSettings,
-	WORKSPACE_TRUST_SETTING_TAG
+	WORKSPACE_TRUST_SETTING_TAG,
+	WorkbenchSettingsEditorSettings
 } from '../common/preferences.js';
 import {
 	settingsHeaderBorder,
@@ -1126,7 +1125,9 @@ export class SettingsEditor2 extends EditorPane {
 	private createBody(parent: HTMLElement): void {
 		this.bodyContainer = DOM.append(parent, $('.settings-body'));
 
-		this.noResultsMessage = DOM.append(this.bodyContainer, $('.no-results-message'));
+		// Attached to the settings tree pane below, so the sidebar (search box, scope tabs)
+		// stays visible and usable when a search finds nothing.
+		this.noResultsMessage = $('.no-results-message');
 
 		this.noResultsMessage.innerText = localize('noResults', 'No Settings Found');
 
@@ -1150,6 +1151,7 @@ export class SettingsEditor2 extends EditorPane {
 
 		this.tocTreeContainer = $('.settings-toc-container');
 		this.settingsTreeContainer = $('.settings-tree-container');
+		this.settingsTreeContainer.appendChild(this.noResultsMessage);
 
 		// Move search + scope tabs into sidebar TOC
 		if (this.searchContainer) {
@@ -2519,9 +2521,7 @@ export class SettingsEditor2 extends EditorPane {
 			}
 			this.layout(this.dimension);
 			this.rootElement.classList.toggle('no-results', count === 0);
-			if (this.splitView) {
-				this.splitView.el.style.visibility = count === 0 ? 'hidden' : 'visible';
-			}
+			this.splitView?.el.style.setProperty('visibility', 'visible');
 		}
 	}
 

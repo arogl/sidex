@@ -188,7 +188,7 @@
 	color: var(--vscode-foreground, #ccc);
 }
 
-.settings-editor > .settings-body > .no-results-message {
+.settings-editor > .settings-body .no-results-message {
 	display: none;
 	margin: auto;
 	margin-top: 24px;
@@ -224,16 +224,18 @@
 	margin-left: 8px;
 }
 
-.settings-editor.no-results > .settings-body .settings-toc-container,
-.settings-editor.no-results > .settings-body .settings-tree-container {
+/* No results: keep the sidebar (search box and scope tabs) so the search can be edited
+   or cleared; hide only the lists and show the message in the settings pane. */
+.settings-editor.no-results > .settings-body .settings-toc-wrapper,
+.settings-editor.no-results > .settings-body .settings-tree-container > :not(.no-results-message) {
 	display: none;
 }
 
-.settings-editor.no-results > .settings-body > .no-results-message {
+.settings-editor.no-results > .settings-body .settings-tree-container > .no-results-message {
 	display: block;
 }
 
-.settings-editor > .settings-body > .no-results-message a.prominent {
+.settings-editor > .settings-body .no-results-message a.prominent {
 	text-decoration: underline;
 }
 
