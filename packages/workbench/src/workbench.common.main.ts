@@ -209,6 +209,7 @@ import './contrib/files/browser/files.contribution.js';
 
 // Bulk Edit
 import './contrib/bulkEdit/browser/bulkEditService.js';
+import './contrib/bulkEdit/browser/preview/bulkEdit.contribution.js';
 
 // Search
 import './contrib/search/browser/search.contribution.js';
