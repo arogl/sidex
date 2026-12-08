@@ -412,6 +412,12 @@ function setupWindowsEditorNewlineKeybindings() {
 			return;
 		}
 
+		// Widgets inside the editor (the rename box, find widget, ...) use text inputs and bind Ctrl+Enter
+		// themselves. Leave those to the keybinding service, or the line insert here pre-empts them.
+		if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+			return;
+		}
+
 		const commandService = (
 			window as { __sidex_commandService?: { executeCommand(commandId: string): Promise<unknown> } }
 		).__sidex_commandService;
