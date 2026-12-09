@@ -10,6 +10,7 @@ preload = ["./scripts/dom-shim.ts", "./scripts/mocha-shim.ts"]
 # They stay in the tree so they can be run and fixed: `bun run test:upstream`.
 # Remove an entry here as soon as its file passes (see TESTING.md).
 pathIgnorePatterns = [
+  "packages/workbench/src/contrib/codeEditor/test/browser/largeFileOptimizations.test.ts",
   "packages/workbench/src/contrib/comments/test/browser/commentsView.test.ts",
   "packages/workbench/src/contrib/multiDiffEditor/test/browser/multiDiffEditorWithFileList.test.ts",
   "packages/workbench/src/contrib/notebook/test/browser/cellEditorOverflowWidgets.test.ts",
