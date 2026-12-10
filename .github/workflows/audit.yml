@@ -9,6 +9,14 @@ on:
       - "Cargo.lock"
       - "apps/desktop/Cargo.toml"
       - "crates/**/Cargo.toml"
+      - "sidexai/sidex-agent/Cargo.toml"
+      - "sidexai/sidex-agent/Cargo.lock"
+      - "sidexai/sidex-cli/Cargo.toml"
+      - "sidexai/sidex-cli/Cargo.lock"
+      - "wasm/tfidf/Cargo.toml"
+      - "wasm/tfidf/Cargo.lock"
+      - "sidexai/sidex-server/go.mod"
+      - "sidexai/sidex-server/go.sum"
       - "package.json"
       - "bun.lock"
   pull_request:
@@ -19,6 +27,14 @@ on:
       - "Cargo.lock"
       - "apps/desktop/Cargo.toml"
       - "crates/**/Cargo.toml"
+      - "sidexai/sidex-agent/Cargo.toml"
+      - "sidexai/sidex-agent/Cargo.lock"
+      - "sidexai/sidex-cli/Cargo.toml"
+      - "sidexai/sidex-cli/Cargo.lock"
+      - "wasm/tfidf/Cargo.toml"
+      - "wasm/tfidf/Cargo.lock"
+      - "sidexai/sidex-server/go.mod"
+      - "sidexai/sidex-server/go.sum"
       - "package.json"
       - "bun.lock"
   schedule:
@@ -45,15 +61,30 @@ jobs:
         run: cargo install cargo-audit --locked
 
       - name: Run cargo audit
-        # Audit the workspace-root Cargo.lock — the lockfile cargo actually
-        # resolves and builds from. apps/desktop is a workspace *member*, so its
-        # per-crate Cargo.lock was an unmaintained orphan (cargo ignored it) and
-        # has been removed; auditing it silently drifted from the real deps.
+        # Audit every tracked Cargo.lock: the workspace root (the lockfile cargo
+        # resolves and builds from; apps/desktop is a workspace member, so it has
+        # no lock of its own) and the standalone crates that carry their own
+        # workspace and lock. Every lock is audited even if an earlier one fails,
+        # so one run reports all findings, and the job still fails at the end.
+        #
+        # Add any new tracked Cargo.lock here. extensions-wasm/ and examples/ are
+        # not listed because their locks are gitignored or absent.
         #
         # No advisories are ignored. RUSTSEC-2023-0071 (rsa Marvin attack) was
         # ignored until russh 0.65.4 moved to the patched rsa 0.10.0. Do not add
         # an --ignore without asking.
-        run: cargo audit --file Cargo.lock
+        run: |
+          status=0
+          for lock in \
+            Cargo.lock \
+            sidexai/sidex-agent/Cargo.lock \
+            sidexai/sidex-cli/Cargo.lock \
+            wasm/tfidf/Cargo.lock; do
+            echo "::group::cargo audit $lock"
+            cargo audit --file "$lock" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
 
   bun-audit:
     name: bun audit
@@ -76,3 +107,23 @@ jobs:
 
       - name: Security audit
         run: bun audit --audit-level=high
+
+  go-audit:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sidexai/sidex-server/go.mod
+          cache-dependency-path: sidexai/sidex-server/go.sum
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+
+      - name: Run govulncheck
+        # Reports only vulnerabilities in code the module can actually reach.
+        # -tags fts5 matches the build tags used by lint-go.yml and the tests.
+        working-directory: sidexai/sidex-server
+        run: govulncheck -tags fts5 ./...
