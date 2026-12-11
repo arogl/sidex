@@ -73,25 +73,45 @@ func ProjectsDir() string {
 }
 
 // ProjectDir returns the per-project state directory for a given workspace path.
-// The workspace path is converted to a slug: absolute path with "/" replaced by "-"
-// and the leading separator removed. Example:
+// The workspace path is converted to a slug: absolute path with path separators
+// replaced by "-" and the leading separator removed. Example:
 //
 //	/Users/bob/code/myapp → Users-bob-code-myapp
+//	C:\Users\bob\myapp   → C-Users-bob-myapp (Windows)
 func ProjectDir(workspacePath string) string {
 	slug := WorkspaceSlug(workspacePath)
 	return filepath.Join(ProjectsDir(), slug)
 }
 
-// WorkspaceSlug converts an absolute workspace path to a directory-safe slug.
+// WorkspaceSlug converts a workspace path to a directory-safe slug.
 func WorkspaceSlug(workspacePath string) string {
 	abs, err := filepath.Abs(workspacePath)
 	if err != nil {
 		abs = workspacePath
 	}
 	abs = filepath.Clean(abs)
-	slug := strings.TrimPrefix(abs, string(filepath.Separator))
-	slug = strings.ReplaceAll(slug, string(filepath.Separator), "-")
-	return slug
+	return slugFromAbs(abs, filepath.VolumeName(abs), string(filepath.Separator))
+}
+
+// slugFromAbs builds the slug from a cleaned absolute path, its volume name and
+// the path separator. It is separate from WorkspaceSlug so the Windows behaviour
+// can be tested on any platform.
+//
+// A Windows volume ("C:", or `\\server\share` for a UNC path) cannot appear in a
+// directory name as is: ":" is not allowed. The volume is kept, with ":" dropped
+// and separators turned into "-", so C:\proj and D:\proj stay distinct.
+func slugFromAbs(abs, volume, sep string) string {
+	rest := strings.TrimPrefix(strings.TrimPrefix(abs, volume), sep)
+	rest = strings.ReplaceAll(rest, sep, "-")
+	if volume == "" {
+		return rest
+	}
+	vol := strings.NewReplacer(":", "", sep, "-").Replace(volume)
+	vol = strings.Trim(vol, "-")
+	if rest == "" {
+		return vol
+	}
+	return vol + "-" + rest
 }
 
 // ProjectMemoryDB returns the SQLite memory database path for a workspace.

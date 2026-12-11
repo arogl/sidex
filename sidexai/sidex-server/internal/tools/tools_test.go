@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -181,7 +182,17 @@ func TestBackgroundShellLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	r := NewRegistry(dir)
 
-	res := r.Execute("run_background", `{"command":"for i in 1 2 3; do echo line-$i; sleep 0.05; done"}`)
+	// run_background uses sh on Unix and cmd on Windows, so each platform gets a
+	// loop in its own syntax. Both print line-1 to line-3.
+	command := "for i in 1 2 3; do echo line-$i; sleep 0.05; done"
+	if runtime.GOOS == "windows" {
+		command = "for /L %i in (1,1,3) do @echo line-%i"
+	}
+	args, err := json.Marshal(map[string]string{"command": command})
+	if err != nil {
+		t.Fatalf("marshal args: %v", err)
+	}
+	res := r.Execute("run_background", string(args))
 	if res.Error != "" {
 		t.Fatalf("run_background error: %s", res.Error)
 	}
