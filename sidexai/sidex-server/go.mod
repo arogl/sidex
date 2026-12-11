@@ -1,6 +1,6 @@
 module github.com/sidex-ai/sidex-server
 
-go 1.26
+go 1.27.5
 
 require (
 	github.com/google/uuid v1.6.0
@@ -16,6 +16,6 @@ require (
 require (
 	github.com/goccy/go-json v0.10.5 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
-	golang.org/x/net v0.36.0 // indirect
-	golang.org/x/sys v0.44.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 )
