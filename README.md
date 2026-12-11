@@ -5,8 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/8CUCnEAC4J"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
-  <a href="https://github.com/Sidenai/sidex/issues"><img src="https://img.shields.io/badge/Contributing-Welcome-brightgreen?style=for-the-badge" alt="Contributing"></a>
+  <a href="https://github.com/arogl/sidex/issues"><img src="https://img.shields.io/badge/Contributing-Welcome-brightgreen?style=for-the-badge" alt="Contributing"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Built_with-Tauri_2-FFC131?style=for-the-badge&logo=tauri&logoColor=white" alt="Built with Tauri">
 </p>
@@ -138,25 +137,30 @@ The app looks for a binary at that path automatically when running from a source
 > then `rustup target add wasm32-unknown-unknown`. `bun run dev` works
 > without it (it falls back to the JS implementation); `bun run build` requires it.
 
-### Run in Development
+### Run in Development or Build from source
 
 ```bash
 git clone https://github.com/Sidenai/sidex.git
 cd sidex
-bun install
+# 1. JS dependencies
+bun install --frozen-lockfile
+
+# 2. Default (built-in) extensions → fills extensions/, then writes the generated files
+bun run setup:full
+
+# 3. VS Code 1.144 sources the extension host is bundled from (cached in .cache/vscode-sync)
+bun packages/build/src/vscode-sync/cli.ts prepare "$(cat .vscode-version)"
+
+# 4. Build the extension host → apps/desktop/extension-host/real-host.cjs
+bun run build:ext-host
+
+# 5. Stage the host's runtime dependencies (ripgrep) and a bundled Node
+node scripts/ext-host/stage-runtime-deps.mjs --os win32 --arch x64
+node scripts/ext-host/stage-node.mjs --os win32 --arch x64
+
+# 6. Run the app
 bun run tauri dev
 ```
-
-### Build from Source
-
-```bash
-bun install
-NODE_OPTIONS="--max-old-space-size=12288" bun run build
-bun run build
-npx tauri build
-```
-
-`npx tauri build` runs the frontend build for you (`npm run build`), which already raises Vite's Node heap limit to 12 GB internally — no `NODE_OPTIONS` needed on a normal machine. If you still hit an out-of-memory error, raise it further yourself with `NODE_OPTIONS="--max-old-space-size=16384"` before the command.
 
 First build takes 5–10 minutes (Rust compile time). Pre-built binaries are not distributed yet.
 
@@ -242,14 +246,6 @@ This was released early to get outside contributors involved.
 - TypeScript imports use `.js` extensions (ES module convention)
 - Services use VSCode's `@inject` dependency injection decorators
 - New Rust commands go in `apps/desktop/src/commands/` and register in `lib.rs`
-
----
-
-## Community
-
-- **Discord:** [Join the SideX server](https://discord.gg/8CUCnEAC4J)
-- **X / Twitter:** [@ImRazshy](https://x.com/ImRazshy)
-- **Email:** <kendall@siden.ai>
 
 ---
 
