@@ -153,3 +153,6 @@ apps/desktop/server/sidex-server.exe
 # Bundled Node runtime (bun run build:node)
 apps/desktop/node/node.exe
 apps/desktop/node/bin/
+
+# Ignore test js extension
+tree-test/*
