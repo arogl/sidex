@@ -223,7 +223,9 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 			return new Uint8Array();
 		}
 		try {
-			const revFile = `${gitRef}:${filePath}`;
+			// Without an explicit ref the path is relative to the opened folder, which may be
+			// below the repository root; `./` makes git resolve it from there.
+			const revFile = resource.query ? `${gitRef}:${filePath}` : `HEAD:./${filePath}`;
 			const output = (await invoke('git_run', {
 				path: this._workspaceRoot,
 				args: ['show', revFile]
@@ -878,7 +880,7 @@ class TauriGitSCMProvider extends Disposable implements ISCMProvider {
 		}
 		try {
 			// Untracked and ignored files have no original, so they get no diff decorations.
-			await invokeGit('git_run', { path: this.rootUri.fsPath, args: ['cat-file', '-e', `HEAD:${relPath}`] });
+			await invokeGit('git_run', { path: this.rootUri.fsPath, args: ['cat-file', '-e', `HEAD:./${relPath}`] });
 		} catch {
 			return null;
 		}
