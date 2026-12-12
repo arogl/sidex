@@ -2,36 +2,39 @@
  *  Copyright (c) Microsoft Corporation. All rights reserved.
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
+
+import { onUnexpectedError } from '@sidex/base/common/errors.js';
+import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
 import { dirname } from '@sidex/base/common/resources.js';
+import { URI } from '@sidex/base/common/uri.js';
 import * as nls from '@sidex/base/nls.js';
+import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
 import { ICommandService } from '@sidex/platform/commands/common/commands.js';
 import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
-import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { IListService, WorkbenchCompressibleAsyncDataTree } from '@sidex/platform/list/browser/listService.js';
-import { ViewContainerLocation } from '../../../common/views.js';
-import { IViewsService } from '../../../services/views/common/viewsService.js';
-import * as Constants from '../common/constants.js';
-import * as SearchEditorConstants from '../../searchEditor/browser/constants.js';
-import { ISearchConfiguration, ISearchConfigurationProperties } from '../../../services/search/common/search.js';
-import { URI } from '@sidex/base/common/uri.js';
-import { IsSessionsWindowContext } from '../../../common/contextkeys.js';
 import { ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js';
-import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
-import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
-import { resolveResourcesForSearchIncludes } from '../../../services/search/common/queryBuilder.js';
-import { getMultiSelectedResources, IExplorerService } from '../../files/browser/files.js';
 import { IFileService } from '@sidex/platform/files/common/files.js';
+import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
+import { IListService, WorkbenchCompressibleAsyncDataTree } from '@sidex/platform/list/browser/listService.js';
 import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
+import { IsSessionsWindowContext } from '../../../common/contextkeys.js';
+import { ViewContainerLocation } from '../../../common/views.js';
+import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
+import { IPaneCompositePartService } from '../../../services/panecomposite/browser/panecomposite.js';
+import { resolveResourcesForSearchIncludes } from '../../../services/search/common/queryBuilder.js';
+import { ISearchConfiguration, ISearchConfigurationProperties } from '../../../services/search/common/search.js';
+import { IViewsService } from '../../../services/views/common/viewsService.js';
+import { ExplorerViewPaneContainer } from '../../files/browser/explorerViewlet.js';
+import { getMultiSelectedResources, IExplorerService } from '../../files/browser/files.js';
 import {
 	ExplorerFolderContext,
 	ExplorerRootContext,
 	FilesExplorerFocusCondition,
 	VIEWLET_ID as VIEWLET_ID_FILES
 } from '../../files/common/files.js';
-import { IPaneCompositePartService } from '../../../services/panecomposite/browser/panecomposite.js';
-import { ExplorerViewPaneContainer } from '../../files/browser/explorerViewlet.js';
-import { onUnexpectedError } from '@sidex/base/common/errors.js';
+import * as SearchEditorConstants from '../../searchEditor/browser/constants.js';
+import * as Constants from '../common/constants.js';
 import {
 	category,
 	findInFilesCommand,
@@ -40,16 +43,14 @@ import {
 	IFindInFilesArgs,
 	openSearchView
 } from './searchActionsBase.js';
-import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { forcedExpandRecursively } from './searchActionsTopBar.js';
 import {
-	RenderableMatch,
+	ISearchResult,
 	ISearchTreeFileMatch,
 	ISearchTreeFolderMatchWithResource,
-	ISearchResult,
 	isSearchTreeFileMatch,
-	isSearchTreeMatch
+	isSearchTreeMatch,
+	RenderableMatch
 } from './searchTreeModel/searchTreeCommon.js';
 
 registerAction2(

@@ -13,7 +13,6 @@ import { ITextModel } from '@sidex/editor/common/model.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { ILabelService } from '@sidex/platform/label/common/label.js';
 import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
-import { IReplaceService } from './../replace.js';
 import {
 	IFileMatch,
 	IPatternInfo,
@@ -21,29 +20,29 @@ import {
 	ITextSearchPreviewOptions,
 	resultIsMatch
 } from '../../../../services/search/common/search.js';
-
-import { FileMatchImpl } from './fileMatch.js';
-import {
-	IChangeEvent,
-	ISearchTreeFileMatch,
-	ISearchTreeFolderMatch,
-	ISearchTreeFolderMatchWithResource,
-	ISearchTreeFolderMatchNoRoot,
-	ISearchTreeFolderMatchWorkspaceRoot,
-	ISearchModel,
-	ISearchResult,
-	isSearchTreeFolderMatchWorkspaceRoot,
-	ITextSearchHeading,
-	isSearchTreeFolderMatchNoRoot,
-	FOLDER_MATCH_PREFIX,
-	getFileMatches
-} from './searchTreeCommon.js';
 import { NotebookEditorWidget } from '../../../notebook/browser/notebookEditorWidget.js';
 import { isINotebookFileMatchNoModel } from '../../common/searchNotebookHelpers.js';
 import { NotebookCompatibleFileMatch } from '../notebookSearch/notebookSearchModel.js';
-import { isINotebookFileMatchWithModel, getIDFromINotebookCellMatch } from '../notebookSearch/searchNotebookHelpers.js';
 import { isNotebookFileMatch } from '../notebookSearch/notebookSearchModelBase.js';
+import { getIDFromINotebookCellMatch, isINotebookFileMatchWithModel } from '../notebookSearch/searchNotebookHelpers.js';
+import { IReplaceService } from './../replace.js';
+import { FileMatchImpl } from './fileMatch.js';
 import { textSearchResultToMatches } from './match.js';
+import {
+	FOLDER_MATCH_PREFIX,
+	getFileMatches,
+	IChangeEvent,
+	ISearchModel,
+	ISearchResult,
+	ISearchTreeFileMatch,
+	ISearchTreeFolderMatch,
+	ISearchTreeFolderMatchNoRoot,
+	ISearchTreeFolderMatchWithResource,
+	ISearchTreeFolderMatchWorkspaceRoot,
+	ITextSearchHeading,
+	isSearchTreeFolderMatchNoRoot,
+	isSearchTreeFolderMatchWorkspaceRoot
+} from './searchTreeCommon.js';
 
 export class FolderMatchImpl extends Disposable implements ISearchTreeFolderMatch {
 	protected _onChange = this._register(new Emitter<IChangeEvent>());

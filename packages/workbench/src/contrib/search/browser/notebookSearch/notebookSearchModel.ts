@@ -11,13 +11,13 @@ import { FindMatch } from '@sidex/editor/common/model.js';
 import { IModelService } from '@sidex/editor/common/services/model.js';
 import { ILabelService } from '@sidex/platform/label/common/label.js';
 import {
-	ISearchRange,
-	ITextSearchMatch,
-	resultIsMatch,
-	ITextSearchContext,
+	IFileMatch,
 	IPatternInfo,
+	ISearchRange,
+	ITextSearchContext,
+	ITextSearchMatch,
 	ITextSearchPreviewOptions,
-	IFileMatch
+	resultIsMatch
 } from '../../../../services/search/common/search.js';
 import { getTextSearchMatchWithModelContext } from '../../../../services/search/common/searchHelpers.js';
 import { FindMatchDecorationModel } from '../../../notebook/browser/contrib/find/findMatchDecorationModel.js';
@@ -36,6 +36,21 @@ import {
 	isINotebookFileMatchNoModel,
 	rawCellPrefix
 } from '../../common/searchNotebookHelpers.js';
+import { IReplaceService } from '../replace.js';
+import { FileMatchImpl } from '../searchTreeModel/fileMatch.js';
+import { MatchImpl, textSearchResultToMatches } from '../searchTreeModel/match.js';
+import {
+	ISearchTreeFolderMatch,
+	ISearchTreeFolderMatchWorkspaceRoot,
+	ISearchTreeMatch,
+	MATCH_PREFIX
+} from '../searchTreeModel/searchTreeCommon.js';
+import {
+	ICellMatch,
+	IMatchInNotebook,
+	INotebookFileInstanceMatch,
+	isIMatchInNotebook
+} from './notebookSearchModelBase.js';
 import {
 	contentMatchesToTextSearchMatches,
 	INotebookCellMatchWithModel,
@@ -43,21 +58,6 @@ import {
 	isINotebookFileMatchWithModel,
 	webviewMatchesToTextSearchMatches
 } from './searchNotebookHelpers.js';
-import {
-	ISearchTreeMatch,
-	ISearchTreeFolderMatch,
-	ISearchTreeFolderMatchWorkspaceRoot,
-	MATCH_PREFIX
-} from '../searchTreeModel/searchTreeCommon.js';
-import { IReplaceService } from '../replace.js';
-import { FileMatchImpl } from '../searchTreeModel/fileMatch.js';
-import {
-	ICellMatch,
-	IMatchInNotebook,
-	INotebookFileInstanceMatch,
-	isIMatchInNotebook
-} from './notebookSearchModelBase.js';
-import { MatchImpl, textSearchResultToMatches } from '../searchTreeModel/match.js';
 
 export class MatchInNotebook extends MatchImpl implements IMatchInNotebook {
 	private _webviewIndex: number | undefined;
@@ -180,7 +180,7 @@ export class CellMatch implements ICellMatch {
 			// todo: get closed notebook results in search editor
 			return;
 		}
-		(this.cell as any).resolveTextModel().then((textModel: any) => {
+		this.cell.resolveTextModel().then(textModel => {
 			const textResultsWithContext = getTextSearchMatchWithModelContext(
 				textSearchMatches,
 				textModel,
@@ -307,11 +307,11 @@ export class NotebookCompatibleFileMatch extends FileMatchImpl implements INoteb
 		if (match.webviewIndex !== undefined) {
 			const index = this._notebookEditorWidget.getCellIndex(match.cell);
 			if (index !== undefined) {
-				(this._notebookEditorWidget as any).revealCellOffsetInCenter(match.cell, outputOffset ?? 0);
+				this._notebookEditorWidget.revealCellOffsetInCenter(match.cell, outputOffset ?? 0);
 			}
 		} else {
-			(match.cell as any).updateEditState((match.cell as any).getEditState(), 'focusNotebookCell');
-			(this._notebookEditorWidget as any).setCellEditorSelection(match.cell, match.range());
+			match.cell.updateEditState(match.cell.getEditState(), 'focusNotebookCell');
+			this._notebookEditorWidget.setCellEditorSelection(match.cell, match.range());
 			this._notebookEditorWidget.revealRangeInCenterIfOutsideViewportAsync(match.cell, match.range());
 		}
 	}
@@ -365,7 +365,7 @@ export class NotebookCompatibleFileMatch extends FileMatchImpl implements INoteb
 		if (!this._notebookEditorWidget) {
 			return;
 		}
-		(this._findMatchDecorationModel as any)?.stopWebviewFind();
+		this._findMatchDecorationModel?.stopWebviewFind();
 		this._findMatchDecorationModel?.dispose();
 		this._findMatchDecorationModel = new FindMatchDecorationModel(this._notebookEditorWidget, this.searchInstanceID);
 		if (this._selectedMatch instanceof MatchInNotebook) {
@@ -375,7 +375,7 @@ export class NotebookCompatibleFileMatch extends FileMatchImpl implements INoteb
 
 	private _removeNotebookHighlights(): void {
 		if (this._findMatchDecorationModel) {
-			(this._findMatchDecorationModel as any)?.stopWebviewFind();
+			this._findMatchDecorationModel?.stopWebviewFind();
 			this._findMatchDecorationModel?.dispose();
 			this._findMatchDecorationModel = undefined;
 		}
@@ -455,7 +455,7 @@ export class NotebookCompatibleFileMatch extends FileMatchImpl implements INoteb
 		this._textMatches = new Map<string, ISearchTreeMatch>();
 
 		const wordSeparators = this._query.isWordMatch && this._query.wordSeparators ? this._query.wordSeparators : null;
-		const allMatches = await (this._notebookEditorWidget as any).find(
+		const allMatches = await this._notebookEditorWidget.find(
 			this._query.pattern,
 			{
 				regex: this._query.isRegExp,
@@ -488,12 +488,9 @@ export class NotebookCompatibleFileMatch extends FileMatchImpl implements INoteb
 			return null;
 		}
 		if (match.webviewIndex === undefined) {
-			return (this._findMatchDecorationModel as any).highlightCurrentFindMatchDecorationInCell(
-				match.cell,
-				match.range()
-			);
+			return this._findMatchDecorationModel.highlightCurrentFindMatchDecorationInCell(match.cell, match.range());
 		} else {
-			return (this._findMatchDecorationModel as any).highlightCurrentFindMatchDecorationInWebview(
+			return this._findMatchDecorationModel.highlightCurrentFindMatchDecorationInWebview(
 				match.cell,
 				match.webviewIndex
 			);

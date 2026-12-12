@@ -3,10 +3,11 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { IMatchInNotebook, isIMatchInNotebook } from './notebookSearch/notebookSearchModelBase.js';
 import { compareFileExtensions, compareFileNames, comparePaths } from '@sidex/base/common/comparers.js';
-import { SearchSortOrder } from '../../../services/search/common/search.js';
 import { Range } from '@sidex/editor/common/core/range.js';
+import { SearchSortOrder } from '../../../services/search/common/search.js';
+import { isSearchTreeAIFileMatch } from './AISearch/aiSearchModelBase.js';
+import { IMatchInNotebook, isIMatchInNotebook } from './notebookSearch/notebookSearchModelBase.js';
 import {
 	createParentList,
 	isSearchTreeFileMatch,
@@ -42,6 +43,9 @@ export function searchMatchComparer(
 			return elemAIndex - elemBIndex;
 		}
 
+		if (isSearchTreeAIFileMatch(elementA) && isSearchTreeAIFileMatch(elementB)) {
+			return elementA.rank - elementB.rank;
+		}
 		switch (sortOrder) {
 			case SearchSortOrder.CountDescending:
 				return elementB.count() - elementA.count();

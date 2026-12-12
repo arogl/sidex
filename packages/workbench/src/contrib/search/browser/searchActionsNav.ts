@@ -3,38 +3,38 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { isMacintosh } from '@sidex/base/common/platform.js';
-import * as nls from '@sidex/base/nls.js';
-import { ICommandHandler } from '@sidex/platform/commands/common/commands.js';
-import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
-import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { WorkbenchCompressibleAsyncDataTree } from '@sidex/platform/list/browser/listService.js';
-import { IViewsService } from '../../../services/views/common/viewsService.js';
-import * as Constants from '../common/constants.js';
-import * as SearchEditorConstants from '../../searchEditor/browser/constants.js';
-import { SearchEditor } from '../../searchEditor/browser/searchEditor.js';
-import { SearchEditorInput } from '../../searchEditor/browser/searchEditorInput.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
-import { IsSessionsWindowContext } from '../../../common/contextkeys.js';
-import { ContextKeyExpr, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
-import { assertReturnsDefined } from '@sidex/base/common/types.js';
-import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
+import { getActiveElement } from '@sidex/base/browser/dom.js';
 import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
+import { isMacintosh } from '@sidex/base/common/platform.js';
+import { assertReturnsDefined } from '@sidex/base/common/types.js';
+import * as nls from '@sidex/base/nls.js';
 import {
 	ToggleCaseSensitiveKeybinding,
 	TogglePreserveCaseKeybinding,
 	ToggleRegexKeybinding,
 	ToggleWholeWordKeybinding
 } from '@sidex/editor/contrib/find/browser/findModel.js';
-import { category, getSearchView, openSearchView } from './searchActionsBase.js';
 import { CONTEXT_ACCESSIBILITY_MODE_ENABLED } from '@sidex/platform/accessibility/common/accessibility.js';
-import { getActiveElement } from '@sidex/base/browser/dom.js';
+import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { ICommandHandler } from '@sidex/platform/commands/common/commands.js';
+import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { ContextKeyExpr, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
+import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
+import { WorkbenchCompressibleAsyncDataTree } from '@sidex/platform/list/browser/listService.js';
+import { IsSessionsWindowContext } from '../../../common/contextkeys.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
+import { IViewsService } from '../../../services/views/common/viewsService.js';
+import * as SearchEditorConstants from '../../searchEditor/browser/constants.js';
+import { SearchEditor } from '../../searchEditor/browser/searchEditor.js';
+import { SearchEditorInput } from '../../searchEditor/browser/searchEditorInput.js';
+import * as Constants from '../common/constants.js';
+import { category, getSearchView, openSearchView } from './searchActionsBase.js';
 import {
 	FileMatchOrMatch,
-	RenderableMatch,
 	ISearchResult,
-	isSearchTreeFolderMatch
+	isSearchTreeFolderMatch,
+	RenderableMatch
 } from './searchTreeModel/searchTreeCommon.js';
 
 //#region Actions: Changing Search Input Options

@@ -6,8 +6,10 @@
 import { Emitter, Event } from '@sidex/base/common/event.js';
 import { Lazy } from '@sidex/base/common/lazy.js';
 import { Disposable } from '@sidex/base/common/lifecycle.js';
+import { ResourceSet } from '@sidex/base/common/map.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { IPosition } from '@sidex/editor/common/core/position.js';
+import { Range } from '@sidex/editor/common/core/range.js';
 import { ITextModel } from '@sidex/editor/common/model.js';
 import { IModelService } from '@sidex/editor/common/services/model.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
@@ -21,31 +23,28 @@ import {
 } from '../../../../services/search/common/search.js';
 import { NotebookEditorWidget } from '../../../notebook/browser/notebookEditorWidget.js';
 import { IReplaceService } from '../replace.js';
-
 import { FileMatchImpl } from '../searchTreeModel/fileMatch.js';
+import { textSearchResultToMatches } from '../searchTreeModel/match.js';
 import {
-	ISearchResult,
-	TEXT_SEARCH_HEADING_PREFIX,
 	AI_TEXT_SEARCH_RESULT_ID,
-	ISearchTreeFolderMatchWorkspaceRoot,
-	ISearchTreeFolderMatch,
-	ISearchTreeFolderMatchWithResource,
-	ITextSearchHeading,
-	IChangeEvent,
-	ISearchModel,
-	ISearchTreeFileMatch,
+	FILE_MATCH_PREFIX,
 	FOLDER_MATCH_PREFIX,
 	getFileMatches,
-	FILE_MATCH_PREFIX
+	IChangeEvent,
+	ISearchModel,
+	ISearchResult,
+	ISearchTreeFileMatch,
+	ISearchTreeFolderMatch,
+	ISearchTreeFolderMatchWithResource,
+	ISearchTreeFolderMatchWorkspaceRoot,
+	ITextSearchHeading,
+	TEXT_SEARCH_HEADING_PREFIX
 } from '../searchTreeModel/searchTreeCommon.js';
 import { TextSearchHeadingImpl } from '../searchTreeModel/textSearchHeading.js';
-import { Range } from '@sidex/editor/common/core/range.js';
-import { textSearchResultToMatches } from '../searchTreeModel/match.js';
 import { ISearchTreeAIFileMatch } from './aiSearchModelBase.js';
-import { ResourceSet } from '@sidex/base/common/map.js';
 
 export class AITextSearchHeadingImpl extends TextSearchHeadingImpl<IAITextQuery> {
-	declare public hidden: boolean;
+	public override hidden: boolean;
 	constructor(
 		parent: ISearchResult,
 		@IInstantiationService instantiationService: IInstantiationService,
@@ -178,7 +177,7 @@ export class AIFolderMatchWorkspaceRootImpl extends Disposable implements ISearc
 	}
 
 	private latestRank = 0;
-	createAndConfigureFileMatch(rawFileMatch: IFileMatch<URI>, _searchInstanceID: string): FileMatchImpl {
+	createAndConfigureFileMatch(rawFileMatch: IFileMatch<URI>, searchInstanceID: string): FileMatchImpl {
 		const fileMatch = this.instantiationService.createInstance(
 			AIFileMatch,
 			this._query.contentPattern,
@@ -324,18 +323,18 @@ export class AIFolderMatchWorkspaceRootImpl extends Disposable implements ISearc
 		}
 	}
 
-	replace(_match: ISearchTreeFileMatch): Promise<any> {
+	replace(match: ISearchTreeFileMatch): Promise<any> {
 		throw new Error('Cannot replace in AI search');
 	}
 	replacingAll: boolean = false;
 
-	bindModel(_model: ITextModel): void {
+	bindModel(model: ITextModel): void {
 		// no op
 	}
-	unbindNotebookEditorWidget(_editor: NotebookEditorWidget, _resource: URI): void {
+	unbindNotebookEditorWidget(editor: NotebookEditorWidget, resource: URI): void {
 		//no op
 	}
-	bindNotebookEditorWidget(_editor: NotebookEditorWidget, _resource: URI): Promise<void> {
+	bindNotebookEditorWidget(editor: NotebookEditorWidget, resource: URI): Promise<void> {
 		//no op
 		return Promise.resolve();
 	}

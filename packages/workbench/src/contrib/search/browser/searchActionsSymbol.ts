@@ -3,13 +3,13 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import * as nls from '@sidex/base/nls.js';
-import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import * as Constants from '../common/constants.js';
-import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
 import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
+import * as nls from '@sidex/base/nls.js';
+import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
 import { IQuickInputService } from '@sidex/platform/quickinput/common/quickInput.js';
+import * as Constants from '../common/constants.js';
 
 //#region Actions
 registerAction2(

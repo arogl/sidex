@@ -7,19 +7,19 @@ import { Disposable } from '@sidex/base/common/lifecycle.js';
 import { isMacintosh } from '@sidex/base/common/platform.js';
 import { localize } from '@sidex/base/nls.js';
 import {
+	AccessibleContentProvider,
 	AccessibleViewProviderId,
 	AccessibleViewType,
-	AccessibleContentProvider,
 	IAccessibleViewContentProvider,
 	IAccessibleViewOptions
 } from '@sidex/platform/accessibility/browser/accessibleView.js';
 import { IAccessibleViewImplementation } from '@sidex/platform/accessibility/browser/accessibleViewRegistry.js';
 import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { IViewsService } from '../../../services/views/common/viewsService.js';
 import { AccessibilityVerbositySettingId } from '../../accessibility/browser/accessibilityConfiguration.js';
 import { SearchContext } from '../common/constants.js';
-import { ISearchViewModelWorkbenchService } from './searchTreeModel/searchViewModelWorkbenchService.js';
-import { IViewsService } from '../../../services/views/common/viewsService.js';
 import { getSearchView } from './searchActionsBase.js';
+import { ISearchViewModelWorkbenchService } from './searchTreeModel/searchViewModelWorkbenchService.js';
 
 export class SearchAccessibilityHelp implements IAccessibleViewImplementation {
 	readonly priority = 105;

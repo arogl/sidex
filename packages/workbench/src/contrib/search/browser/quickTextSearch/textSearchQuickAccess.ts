@@ -2,20 +2,26 @@
  *  Copyright (c) Microsoft Corporation. All rights reserved.
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
+
+import { Sequencer } from '@sidex/base/common/async.js';
 import { CancellationToken, CancellationTokenSource } from '@sidex/base/common/cancellation.js';
+import { Codicon } from '@sidex/base/common/codicons.js';
+import { Event } from '@sidex/base/common/event.js';
+import { IMatch } from '@sidex/base/common/filters.js';
 import { DisposableStore, IDisposable } from '@sidex/base/common/lifecycle.js';
 import { ResourceSet } from '@sidex/base/common/map.js';
 import { basenameOrAuthority, dirname } from '@sidex/base/common/resources.js';
 import { ThemeIcon } from '@sidex/base/common/themables.js';
-import { IRange } from '@sidex/editor/common/core/range.js';
+import { URI } from '@sidex/base/common/uri.js';
 import { localize } from '@sidex/base/nls.js';
+import { IRange } from '@sidex/editor/common/core/range.js';
 import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
 import { ITextEditorSelection } from '@sidex/platform/editor/common/editor.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { ILabelService } from '@sidex/platform/label/common/label.js';
 import {
-	WorkbenchCompressibleAsyncDataTree,
-	getSelectionKeyboardEvent
+	getSelectionKeyboardEvent,
+	WorkbenchCompressibleAsyncDataTree
 } from '@sidex/platform/list/browser/listService.js';
 import {
 	FastAndSlowPicks,
@@ -37,29 +43,24 @@ import {
 	QuickInputHideReason
 } from '@sidex/platform/quickinput/common/quickInput.js';
 import { IWorkspaceContextService, IWorkspaceFolder } from '@sidex/platform/workspace/common/workspace.js';
+import { PickerEditorState } from '../../../../browser/quickaccess.js';
 import { IWorkbenchEditorConfiguration } from '../../../../common/editor.js';
-import { searchDetailsIcon, searchOpenInFileIcon, searchActivityBarIcon } from '../searchIcons.js';
-import { SearchView, getEditorSelectionFromMatch } from '../searchView.js';
-import { IWorkbenchSearchConfiguration, getOutOfWorkspaceEditorResources } from '../../common/search.js';
 import { ACTIVE_GROUP, IEditorService, SIDE_GROUP } from '../../../../services/editor/common/editorService.js';
 import { ITextQueryBuilderOptions, QueryBuilder } from '../../../../services/search/common/queryBuilder.js';
 import { IPatternInfo, ISearchComplete, ITextQuery, VIEW_ID } from '../../../../services/search/common/search.js';
-import { Event } from '@sidex/base/common/event.js';
-import { PickerEditorState } from '../../../../browser/quickaccess.js';
 import { IViewsService } from '../../../../services/views/common/viewsService.js';
-import { Sequencer } from '@sidex/base/common/async.js';
-import { URI } from '@sidex/base/common/uri.js';
-import { Codicon } from '@sidex/base/common/codicons.js';
+import { getOutOfWorkspaceEditorResources, IWorkbenchSearchConfiguration } from '../../common/search.js';
+import { searchComparer } from '../searchCompare.js';
+import { searchActivityBarIcon, searchDetailsIcon, searchOpenInFileIcon } from '../searchIcons.js';
 import { SearchModelImpl } from '../searchTreeModel/searchModel.js';
 import {
-	SearchModelLocation,
-	RenderableMatch,
+	ISearchResult,
 	ISearchTreeFileMatch,
 	ISearchTreeMatch,
-	ISearchResult
+	RenderableMatch,
+	SearchModelLocation
 } from '../searchTreeModel/searchTreeCommon.js';
-import { searchComparer } from '../searchCompare.js';
-import { IMatch } from '@sidex/base/common/filters.js';
+import { getEditorSelectionFromMatch, SearchView } from '../searchView.js';
 
 export const TEXT_SEARCH_QUICK_ACCESS_PREFIX = '%';
 
@@ -182,7 +183,7 @@ export class TextSearchQuickAccess extends PickerQuickAccessProvider<ITextSearch
 		);
 
 		disposables.add(
-			Event.once(picker.onDidHide)(({ reason: _reason }) => {
+			Event.once(picker.onDidHide)(({ reason }) => {
 				this.searchModel.searchResult.toggleHighlights(false);
 			})
 		);

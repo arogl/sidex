@@ -11,32 +11,32 @@ import { URI } from '@sidex/base/common/uri.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IProgress, IProgressStep } from '@sidex/platform/progress/common/progress.js';
 import { IUriIdentityService } from '@sidex/platform/uriIdentity/common/uriIdentity.js';
-import { IReplaceService } from '../replace.js';
 import {
 	IFileMatch,
 	ISearchComplete,
 	ITextQuery,
 	ITextSearchQuery
 } from '../../../../services/search/common/search.js';
-import { RangeHighlightDecorations } from './rangeDecorations.js';
+import { isNotebookFileMatch } from '../notebookSearch/notebookSearchModelBase.js';
+import { IReplaceService } from '../replace.js';
 import { FolderMatchNoRootImpl, FolderMatchWorkspaceRootImpl } from './folderMatch.js';
+import { RangeHighlightDecorations } from './rangeDecorations.js';
 import {
 	IChangeEvent,
-	ISearchTreeFileMatch,
-	ISearchTreeFolderMatch,
-	ISearchTreeFolderMatchWithResource,
-	ISearchTreeFolderMatchWorkspaceRoot,
 	IPlainTextSearchHeading,
 	ISearchResult,
+	ISearchTreeFileMatch,
+	ISearchTreeFolderMatch,
+	ISearchTreeFolderMatchNoRoot,
+	ISearchTreeFolderMatchWithResource,
+	ISearchTreeFolderMatchWorkspaceRoot,
+	ISearchTreeMatch,
+	ITextSearchHeading,
 	isSearchTreeFileMatch,
 	isSearchTreeFolderMatch,
-	ITextSearchHeading,
-	ISearchTreeMatch,
-	TEXT_SEARCH_HEADING_PREFIX,
 	PLAIN_TEXT_SEARCH__RESULT_ID,
-	ISearchTreeFolderMatchNoRoot
+	TEXT_SEARCH_HEADING_PREFIX
 } from './searchTreeCommon.js';
-import { isNotebookFileMatch } from '../notebookSearch/notebookSearchModelBase.js';
 
 export abstract class TextSearchHeadingImpl<QueryType extends ITextSearchQuery>
 	extends Disposable
@@ -131,7 +131,7 @@ export abstract class TextSearchHeadingImpl<QueryType extends ITextSearchQuery>
 
 	remove(
 		matches: ISearchTreeFileMatch | ISearchTreeFolderMatch | (ISearchTreeFileMatch | ISearchTreeFolderMatch)[],
-		_ai = false
+		ai = false
 	): void {
 		if (!Array.isArray(matches)) {
 			matches = [matches];

@@ -2,29 +2,30 @@
  *  Copyright (c) Microsoft Corporation. All rights reserved.
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
+
+import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
+import { isWindows } from '@sidex/base/common/platform.js';
 import * as nls from '@sidex/base/nls.js';
+import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
 import { IClipboardService } from '@sidex/platform/clipboard/common/clipboardService.js';
 import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
 import { ILabelService } from '@sidex/platform/label/common/label.js';
 import { IViewsService } from '../../../services/views/common/viewsService.js';
 import * as Constants from '../common/constants.js';
-import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
-import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
 import { category, getSearchView } from './searchActionsBase.js';
-import { isWindows } from '@sidex/base/common/platform.js';
 import { searchMatchComparer } from './searchCompare.js';
 import {
-	RenderableMatch,
-	ISearchTreeMatch,
-	isSearchTreeMatch,
 	ISearchTreeFileMatch,
 	ISearchTreeFolderMatch,
 	ISearchTreeFolderMatchWithResource,
+	ISearchTreeMatch,
 	isSearchTreeFileMatch,
 	isSearchTreeFolderMatch,
 	isSearchTreeFolderMatchWithResource,
-	isTextSearchHeading
+	isSearchTreeMatch,
+	isTextSearchHeading,
+	RenderableMatch
 } from './searchTreeModel/searchTreeCommon.js';
 
 //#region Actions

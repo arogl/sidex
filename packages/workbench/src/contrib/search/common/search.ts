@@ -3,29 +3,29 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { groupBy } from '@sidex/base/common/arrays.js';
+import { CancellationToken } from '@sidex/base/common/cancellation.js';
 import { onUnexpectedExternalError } from '@sidex/base/common/errors.js';
 import { IDisposable } from '@sidex/base/common/lifecycle.js';
+import { compare } from '@sidex/base/common/strings.js';
+import { isNumber } from '@sidex/base/common/types.js';
+import { URI } from '@sidex/base/common/uri.js';
+import * as nls from '@sidex/base/nls.js';
+import { IRange, Range } from '@sidex/editor/common/core/range.js';
+import { Location, ProviderResult, SymbolKind, SymbolTag } from '@sidex/editor/common/languages.js';
+import type { IConfigurationNode } from '@sidex/platform/configuration/common/configurationRegistry.js';
+import { RawContextKey } from '@sidex/platform/contextkey/common/contextkey.js';
+import { IFileService } from '@sidex/platform/files/common/files.js';
+import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { AnythingQuickAccessProviderRunOptions } from '@sidex/platform/quickinput/common/quickAccess.js';
+import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
+import { EditorResourceAccessor, SideBySideEditor } from '../../../common/editor.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
 import {
 	ISearchComplete,
 	ISearchConfiguration,
 	ISearchConfigurationProperties
 } from '../../../services/search/common/search.js';
-import { SymbolKind, Location, ProviderResult, SymbolTag } from '@sidex/editor/common/languages.js';
-import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
-import { URI } from '@sidex/base/common/uri.js';
-import { EditorResourceAccessor, SideBySideEditor } from '../../../common/editor.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
-import { CancellationToken } from '@sidex/base/common/cancellation.js';
-import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { IFileService } from '@sidex/platform/files/common/files.js';
-import { IRange, Range } from '@sidex/editor/common/core/range.js';
-import { isNumber } from '@sidex/base/common/types.js';
-import { RawContextKey } from '@sidex/platform/contextkey/common/contextkey.js';
-import { compare } from '@sidex/base/common/strings.js';
-import { groupBy } from '@sidex/base/common/arrays.js';
-import * as nls from '@sidex/base/nls.js';
-import type { IConfigurationNode } from '@sidex/platform/configuration/common/configurationRegistry.js';
-import { AnythingQuickAccessProviderRunOptions } from '@sidex/platform/quickinput/common/quickAccess.js';
 
 /**
  * Supplies scoped file candidates while the Anything Quick Access provider retains query handling, scoring, sorting, and rendering.

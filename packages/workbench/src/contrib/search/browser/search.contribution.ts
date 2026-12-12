@@ -7,7 +7,6 @@ import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
 import * as platform from '@sidex/base/common/platform.js';
 import { assertType } from '@sidex/base/common/types.js';
 import * as nls from '@sidex/base/nls.js';
-import { AbstractGotoLineQuickAccessProvider } from '@sidex/editor/contrib/quickAccess/browser/gotoLineQuickAccess.js';
 import { CommandsRegistry } from '@sidex/platform/commands/common/commands.js';
 import {
 	Extensions as ConfigurationExtensions,
@@ -22,7 +21,6 @@ import {
 } from '@sidex/platform/quickinput/common/quickAccess.js';
 import { Registry } from '@sidex/platform/registry/common/platform.js';
 import { ViewPaneContainer } from '../../../browser/parts/views/viewPaneContainer.js';
-import { defaultQuickAccessContextKeyValue } from '../../../browser/quickaccess.js';
 import {
 	IViewContainersRegistry,
 	IViewDescriptor,
@@ -31,31 +29,24 @@ import {
 	Extensions as ViewExtensions
 } from '../../../common/views.js';
 import { SemanticSearchBehavior, VIEW_ID, VIEWLET_ID, ViewMode } from '../../../services/search/common/search.js';
-import { GotoSymbolQuickAccessProvider } from '../../codeEditor/browser/quickaccess/gotoSymbolQuickAccess.js';
 import * as Constants from '../common/constants.js';
 import { getWorkspaceSymbols, IWorkspaceSymbol, searchConfigurationNode } from '../common/search.js';
-import { AnythingQuickAccessProvider } from './anythingQuickAccess.js';
 import { searchViewIcon } from './searchIcons.js';
 import { SearchViewModelWorkbenchService } from './searchTreeModel/searchModel.js';
 import { ISearchViewModelWorkbenchService } from './searchTreeModel/searchViewModelWorkbenchService.js';
 import { SearchView } from './searchView.js';
 import { registerContributions as searchWidgetContributions } from './searchWidget.js';
-import { SymbolsQuickAccessProvider } from './symbolsQuickAccess.js';
 
 import './searchActionsCopy.js';
 import './searchActionsFind.js';
 import './searchActionsNav.js';
 import './searchActionsRemoveReplace.js';
-import './searchActionsSymbol.js';
 import './searchActionsTopBar.js';
 import './searchActionsTextQuickAccess.js';
+import './searchQuickAccess.contribution.js';
 import './search.common.contribution.js';
 import { AccessibleViewRegistry } from '@sidex/platform/accessibility/browser/accessibleViewRegistry.js';
 import { Extensions, IConfigurationMigrationRegistry } from '../../../common/configuration.js';
-import {
-	registerWorkbenchContribution2 as _registerWorkbenchContribution2,
-	WorkbenchPhase as _WorkbenchPhase
-} from '../../../common/contributions.js';
 import { TEXT_SEARCH_QUICK_ACCESS_PREFIX, TextSearchQuickAccess } from './quickTextSearch/textSearchQuickAccess.js';
 import { SearchAccessibilityHelp } from './searchAccessibilityHelp.js';
 
@@ -72,7 +63,7 @@ const viewContainer = Registry.as<IViewContainersRegistry>(ViewExtensions.ViewCo
 		id: VIEWLET_ID,
 		title: nls.localize2('search', 'Search'),
 		ctorDescriptor: new SyncDescriptor(ViewPaneContainer, [VIEWLET_ID, { mergeViewWithContainerWhenSingleView: true }]),
-		hideIfEmpty: false,
+		hideIfEmpty: true,
 		icon: searchViewIcon,
 		order: 1
 	},
@@ -104,38 +95,6 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([viewDes
 
 // Register Quick Access Handler
 const quickAccessRegistry = Registry.as<IQuickAccessRegistry>(QuickAccessExtensions.Quickaccess);
-
-quickAccessRegistry.registerQuickAccessProvider({
-	ctor: AnythingQuickAccessProvider,
-	prefix: AnythingQuickAccessProvider.PREFIX,
-	placeholder: nls.localize(
-		'anythingQuickAccessPlaceholder',
-		'Search files by name (append {0} to go to line or {1} to go to symbol)',
-		AbstractGotoLineQuickAccessProvider.GO_TO_LINE_PREFIX,
-		GotoSymbolQuickAccessProvider.PREFIX
-	),
-	contextKey: defaultQuickAccessContextKeyValue,
-	helpEntries: [
-		{
-			description: nls.localize('anythingQuickAccess', 'Go to File'),
-			commandId: 'workbench.action.quickOpen',
-			commandCenterOrder: 10
-		}
-	]
-});
-
-quickAccessRegistry.registerQuickAccessProvider({
-	ctor: SymbolsQuickAccessProvider,
-	prefix: SymbolsQuickAccessProvider.PREFIX,
-	placeholder: nls.localize('symbolsQuickAccessPlaceholder', 'Type the name of a symbol to open.'),
-	contextKey: 'inWorkspaceSymbolsPicker',
-	helpEntries: [
-		{
-			description: nls.localize('symbolsQuickAccess', 'Go to Symbol in Workspace'),
-			commandId: Constants.SearchCommandIds.ShowAllSymbolsActionId
-		}
-	]
-});
 
 quickAccessRegistry.registerQuickAccessProvider({
 	ctor: TextSearchQuickAccess,
@@ -173,27 +132,6 @@ configurationRegistry.registerConfiguration({
 				nls.localize('search.mode.newEditor', 'Search in a new search editor.')
 			]
 		},
-		'search.useRipgrep': {
-			type: 'boolean',
-			description: nls.localize('useRipgrep', 'This setting is deprecated and now falls back on "search.usePCRE2".'),
-			deprecationMessage: nls.localize(
-				'useRipgrepDeprecated',
-				'Deprecated. Consider "search.usePCRE2" for advanced regex feature support.'
-			),
-			default: true
-		},
-		'search.maintainFileSearchCache': {
-			type: 'boolean',
-			deprecationMessage: nls.localize(
-				'maintainFileSearchCacheDeprecated',
-				'The search cache is kept in the extension host which never shuts down, so this setting is no longer needed.'
-			),
-			description: nls.localize(
-				'search.maintainFileSearchCache',
-				'When enabled, the searchService process will be kept alive instead of being shut down after an hour of inactivity. This will keep the file search cache in memory.'
-			),
-			default: false
-		},
 		'search.quickOpen.includeSymbols': {
 			type: 'boolean',
 			description: nls.localize(
@@ -208,7 +146,8 @@ configurationRegistry.registerConfiguration({
 				'search.quickOpen.includeHistory',
 				'Whether to include results from recently opened files in the file results for Quick Open.'
 			),
-			default: true
+			default: true,
+			agentsWindow: { default: false }
 		},
 		'search.quickOpen.history.filterSortOrder': {
 			type: 'string',
@@ -237,19 +176,6 @@ configurationRegistry.registerConfiguration({
 				'Controls whether the Search view should read or modify the shared find clipboard on macOS.'
 			),
 			included: platform.isMacintosh
-		},
-		'search.location': {
-			type: 'string',
-			enum: ['sidebar', 'panel'],
-			default: 'sidebar',
-			description: nls.localize(
-				'search.location',
-				'Controls whether the search will be shown as a view in the sidebar or as a panel in the panel area for more horizontal space.'
-			),
-			deprecationMessage: nls.localize(
-				'search.location.deprecationMessage',
-				'This setting is deprecated. You can drag the search icon to a new location instead.'
-			)
 		},
 		'search.collapseResults': {
 			type: 'string',
@@ -281,18 +207,6 @@ configurationRegistry.registerConfiguration({
 			default: false,
 			description: nls.localize('search.showLineNumbers', 'Controls whether to show line numbers for search results.')
 		},
-		'search.usePCRE2': {
-			type: 'boolean',
-			default: false,
-			description: nls.localize(
-				'search.usePCRE2',
-				'Whether to use the PCRE2 regex engine in text search. This enables using some advanced regex features like lookahead and backreferences. However, not all PCRE2 features are supported - only features that are also supported by JavaScript.'
-			),
-			deprecationMessage: nls.localize(
-				'usePCRE2Deprecated',
-				'Deprecated. PCRE2 will be used automatically when using regex features that are only supported by PCRE2.'
-			)
-		},
 		'search.actionsPosition': {
 			type: 'string',
 			enum: ['auto', 'right'],
@@ -323,74 +237,6 @@ configurationRegistry.registerConfiguration({
 			markdownDescription: nls.localize(
 				'search.seedOnFocus',
 				"Update the search query to the editor's selected text when focusing the Search view. This happens either on click or when triggering the `workbench.views.search.focus` command."
-			)
-		},
-		'search.searchEditor.doubleClickBehaviour': {
-			type: 'string',
-			enum: ['selectWord', 'goToLocation', 'openLocationToSide'],
-			default: 'goToLocation',
-			enumDescriptions: [
-				nls.localize(
-					'search.searchEditor.doubleClickBehaviour.selectWord',
-					'Double-clicking selects the word under the cursor.'
-				),
-				nls.localize(
-					'search.searchEditor.doubleClickBehaviour.goToLocation',
-					'Double-clicking opens the result in the active editor group.'
-				),
-				nls.localize(
-					'search.searchEditor.doubleClickBehaviour.openLocationToSide',
-					'Double-clicking opens the result in the editor group to the side, creating one if it does not yet exist.'
-				)
-			],
-			markdownDescription: nls.localize(
-				'search.searchEditor.doubleClickBehaviour',
-				'Configure effect of double-clicking a result in a search editor.'
-			)
-		},
-		'search.searchEditor.singleClickBehaviour': {
-			type: 'string',
-			enum: ['default', 'peekDefinition'],
-			default: 'default',
-			enumDescriptions: [
-				nls.localize('search.searchEditor.singleClickBehaviour.default', 'Single-clicking does nothing.'),
-				nls.localize(
-					'search.searchEditor.singleClickBehaviour.peekDefinition',
-					'Single-clicking opens a Peek Definition window.'
-				)
-			],
-			markdownDescription: nls.localize(
-				'search.searchEditor.singleClickBehaviour',
-				'Configure effect of single-clicking a result in a search editor.'
-			)
-		},
-		'search.searchEditor.reusePriorSearchConfiguration': {
-			type: 'boolean',
-			default: false,
-			markdownDescription: nls.localize(
-				{
-					key: 'search.searchEditor.reusePriorSearchConfiguration',
-					comment: [
-						'"Search Editor" is a type of editor that can display search results. "includes, excludes, and flags" refers to the "files to include" and "files to exclude" input boxes, and the flags that control whether a query is case-sensitive or a regex.'
-					]
-				},
-				'When enabled, new Search Editors will reuse the includes, excludes, and flags of the previously opened Search Editor.'
-			)
-		},
-		'search.searchEditor.defaultNumberOfContextLines': {
-			type: ['number', 'null'],
-			default: 1,
-			markdownDescription: nls.localize(
-				'search.searchEditor.defaultNumberOfContextLines',
-				"The default number of surrounding context lines to use when creating new Search Editors. If using `#search.searchEditor.reusePriorSearchConfiguration#`, this can be set to `null` (empty) to use the prior Search Editor's configuration."
-			)
-		},
-		'search.searchEditor.focusResultsOnSearch': {
-			type: 'boolean',
-			default: false,
-			markdownDescription: nls.localize(
-				'search.searchEditor.focusResultsOnSearch',
-				'When a search is triggered, focus the Search Editor results instead of the Search Editor input.'
 			)
 		},
 		'search.decorations.colors': {
@@ -434,6 +280,15 @@ configurationRegistry.registerConfiguration({
 				'Show notebook editor rich content results for closed notebooks. Please refresh your search results after changing this setting.'
 			),
 			default: false
+		},
+		'search.experimental.useIgnoreFilesInFindFiles': {
+			type: 'boolean',
+			default: false,
+			markdownDescription: nls.localize(
+				'search.experimental.useIgnoreFilesInFindFiles',
+				"When enabled, the legacy `findFiles` extension API honors the user's `#search.useIgnoreFiles#` setting instead of always ignoring `.gitignore`. Extensions that explicitly pass `null` as the `exclude` argument still get unfiltered results. Telemetry is emitted regardless of this setting to help decide future defaults."
+			),
+			tags: ['experimental']
 		},
 		'search.searchView.semanticSearchBehavior': {
 			type: 'string',

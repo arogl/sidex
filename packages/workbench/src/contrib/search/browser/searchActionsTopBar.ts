@@ -3,14 +3,23 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
 import * as nls from '@sidex/base/nls.js';
+import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
 import { ICommandHandler } from '@sidex/platform/commands/common/commands.js';
+import { ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js';
 import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
 import {
 	WorkbenchCompressibleAsyncDataTree,
 	WorkbenchListFocusContextKey
 } from '@sidex/platform/list/browser/listService.js';
+import { VIEW_ID } from '../../../services/search/common/search.js';
 import { IViewsService } from '../../../services/views/common/viewsService.js';
+import * as Constants from '../common/constants.js';
+import { SearchStateKey, SearchUIState } from '../common/search.js';
+import { ISearchHistoryService } from '../common/searchHistoryService.js';
+import { category, getSearchView } from './searchActionsBase.js';
 import {
 	searchClearIcon,
 	searchCollapseAllIcon,
@@ -20,25 +29,16 @@ import {
 	searchShowAsTree,
 	searchStopIcon
 } from './searchIcons.js';
-import * as Constants from '../common/constants.js';
-import { ISearchHistoryService } from '../common/searchHistoryService.js';
-import { VIEW_ID } from '../../../services/search/common/search.js';
-import { ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js';
-import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
-import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
-import { SearchStateKey, SearchUIState } from '../common/search.js';
-import { category, getSearchView } from './searchActionsBase.js';
 import {
-	isSearchTreeMatch,
-	RenderableMatch,
 	ISearchResult,
+	isSearchResult,
+	isSearchTreeFileMatch,
 	isSearchTreeFolderMatch,
 	isSearchTreeFolderMatchNoRoot,
 	isSearchTreeFolderMatchWorkspaceRoot,
-	isSearchResult,
+	isSearchTreeMatch,
 	isTextSearchHeading,
-	isSearchTreeFileMatch
+	RenderableMatch
 } from './searchTreeModel/searchTreeCommon.js';
 
 //#region Actions
@@ -116,7 +116,7 @@ registerAction2(
 				]
 			});
 		}
-		run(accessor: ServicesAccessor, ..._args: unknown[]) {
+		run(accessor: ServicesAccessor, ...args: unknown[]) {
 			return refreshSearch(accessor);
 		}
 	}
@@ -151,7 +151,7 @@ registerAction2(
 				]
 			});
 		}
-		run(accessor: ServicesAccessor, ..._args: unknown[]) {
+		run(accessor: ServicesAccessor, ...args: unknown[]) {
 			return collapseDeepestExpandedLevel(accessor);
 		}
 	}
@@ -184,7 +184,7 @@ registerAction2(
 				]
 			});
 		}
-		async run(accessor: ServicesAccessor, ..._args: unknown[]) {
+		async run(accessor: ServicesAccessor, ...args: unknown[]) {
 			return expandAll(accessor);
 		}
 	}
@@ -215,7 +215,7 @@ registerAction2(
 				]
 			});
 		}
-		run(accessor: ServicesAccessor, ..._args: unknown[]) {
+		run(accessor: ServicesAccessor, ...args: unknown[]) {
 			return clearSearchResults(accessor);
 		}
 	}
@@ -247,7 +247,7 @@ registerAction2(
 				]
 			});
 		}
-		async run(accessor: ServicesAccessor, ..._args: unknown[]) {
+		async run(accessor: ServicesAccessor, ...args: unknown[]) {
 			const searchView = getSearchView(accessor.get(IViewsService));
 			if (searchView) {
 				await searchView.setTreeView(true);
@@ -279,7 +279,7 @@ registerAction2(
 				]
 			});
 		}
-		async run(accessor: ServicesAccessor, ..._args: unknown[]) {
+		async run(accessor: ServicesAccessor, ...args: unknown[]) {
 			const searchView = getSearchView(accessor.get(IViewsService));
 			if (searchView) {
 				await searchView.setTreeView(false);
@@ -308,7 +308,7 @@ registerAction2(
 			});
 		}
 
-		async run(accessor: ServicesAccessor, ..._args: unknown[]) {
+		async run(accessor: ServicesAccessor, ...args: unknown[]) {
 			const searchView = getSearchView(accessor.get(IViewsService));
 			if (searchView) {
 				searchView.requestAIResults();

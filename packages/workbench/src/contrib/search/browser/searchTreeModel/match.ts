@@ -5,9 +5,9 @@
 
 import { memoize } from '@sidex/base/common/decorators.js';
 import { lcut } from '@sidex/base/common/strings.js';
-import { ISearchRange, ITextSearchMatch, OneLineRange } from '../../../../services/search/common/search.js';
-import { ISearchTreeMatch, ISearchTreeFileMatch, MATCH_PREFIX } from './searchTreeCommon.js';
 import { Range } from '@sidex/editor/common/core/range.js';
+import { ISearchRange, ITextSearchMatch, OneLineRange } from '../../../../services/search/common/search.js';
+import { ISearchTreeFileMatch, ISearchTreeMatch, MATCH_PREFIX } from './searchTreeCommon.js';
 
 export function textSearchResultToMatches(
 	rawMatch: ITextSearchMatch,
