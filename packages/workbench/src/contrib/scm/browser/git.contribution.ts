@@ -876,13 +876,20 @@ class TauriGitSCMProvider extends Disposable implements ISCMProvider {
 		if (!relPath) {
 			return null;
 		}
+		// git resolves `HEAD:<path>` from the repository root, which can be above the opened folder.
+		let repoPath: string;
 		try {
+			const prefix = await invokeGit<string>('git_run', {
+				path: this.rootUri.fsPath,
+				args: ['rev-parse', '--show-prefix']
+			});
+			repoPath = `${prefix?.trim() ?? ''}${relPath}`;
 			// Untracked and ignored files have no original, so they get no diff decorations.
-			await invokeGit('git_run', { path: this.rootUri.fsPath, args: ['cat-file', '-e', `HEAD:${relPath}`] });
+			await invokeGit('git_run', { path: this.rootUri.fsPath, args: ['cat-file', '-e', `HEAD:${repoPath}`] });
 		} catch {
 			return null;
 		}
-		return URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${relPath}` });
+		return URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${repoPath}` });
 	}
 
 	async refresh(): Promise<void> {
