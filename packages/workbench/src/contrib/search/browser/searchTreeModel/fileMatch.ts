@@ -4,30 +4,32 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { RunOnceScheduler } from '@sidex/base/common/async.js';
+import { Emitter, Event } from '@sidex/base/common/event.js';
 import { Lazy } from '@sidex/base/common/lazy.js';
 import { Disposable, DisposableStore } from '@sidex/base/common/lifecycle.js';
 import { themeColorFromId } from '@sidex/base/common/themables.js';
 import { URI } from '@sidex/base/common/uri.js';
-import {
-	TrackedRangeStickiness,
-	MinimapPosition,
-	ITextModel,
-	FindMatch,
-	IModelDeltaDecoration
-} from '@sidex/editor/common/model.js';
 import { ModelDecorationOptions } from '@sidex/editor/common/model/textModel.js';
-import { IModelService } from '@sidex/editor/common/services/model.js';
-import { IFileStatWithPartialMetadata, IFileService } from '@sidex/platform/files/common/files.js';
-import { ILabelService } from '@sidex/platform/label/common/label.js';
-import { overviewRulerFindMatchForeground, minimapFindMatch } from '@sidex/platform/theme/common/colorRegistry.js';
 import {
+	FindMatch,
+	IModelDeltaDecoration,
+	ITextModel,
+	MinimapPosition,
+	TrackedRangeStickiness
+} from '@sidex/editor/common/model.js';
+import { IModelService } from '@sidex/editor/common/services/model.js';
+import { OverviewRulerLane } from '@sidex/editor/common/standalone/standaloneEnums.js';
+import { IFileService, IFileStatWithPartialMetadata } from '@sidex/platform/files/common/files.js';
+import { ILabelService } from '@sidex/platform/label/common/label.js';
+import { minimapFindMatch, overviewRulerFindMatchForeground } from '@sidex/platform/theme/common/colorRegistry.js';
+import {
+	DEFAULT_MAX_SEARCH_RESULTS,
 	IFileMatch,
 	IPatternInfo,
+	ITextSearchContext,
 	ITextSearchPreviewOptions,
-	resultIsMatch,
-	DEFAULT_MAX_SEARCH_RESULTS,
 	ITextSearchResult,
-	ITextSearchContext
+	resultIsMatch
 } from '../../../../services/search/common/search.js';
 import {
 	editorMatchesToTextSearchResults,
@@ -35,6 +37,7 @@ import {
 } from '../../../../services/search/common/searchHelpers.js';
 import { FindMatchDecorationModel } from '../../../notebook/browser/contrib/find/findMatchDecorationModel.js';
 import { IReplaceService } from '../replace.js';
+import { textSearchResultToMatches } from './match.js';
 import {
 	FILE_MATCH_PREFIX,
 	ISearchTreeFileMatch,
@@ -42,9 +45,6 @@ import {
 	ISearchTreeFolderMatchWorkspaceRoot,
 	ISearchTreeMatch
 } from './searchTreeCommon.js';
-import { Emitter, Event } from '@sidex/base/common/event.js';
-import { textSearchResultToMatches } from './match.js';
-import { OverviewRulerLane } from '@sidex/editor/common/standalone/standaloneEnums.js';
 
 export class FileMatchImpl extends Disposable implements ISearchTreeFileMatch {
 	private static readonly _CURRENT_FIND_MATCH = ModelDecorationOptions.register({

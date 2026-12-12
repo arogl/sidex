@@ -3,17 +3,17 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 import * as nls from '@sidex/base/nls.js';
-import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import * as Constants from '../common/constants.js';
-import { Action2, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { category } from './searchActionsBase.js';
-import { IQuickInputService } from '@sidex/platform/quickinput/common/quickInput.js';
-import { TEXT_SEARCH_QUICK_ACCESS_PREFIX } from './quickTextSearch/textSearchQuickAccess.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IEditor } from '@sidex/editor/common/editorCommon.js';
+import { Action2, registerAction2 } from '@sidex/platform/actions/common/actions.js';
 import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
-import { getSelectionTextFromEditor } from './searchView.js';
+import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { IQuickInputService } from '@sidex/platform/quickinput/common/quickInput.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
+import * as Constants from '../common/constants.js';
+import { TEXT_SEARCH_QUICK_ACCESS_PREFIX } from './quickTextSearch/textSearchQuickAccess.js';
+import { category } from './searchActionsBase.js';
 import { RenderableMatch } from './searchTreeModel/searchTreeCommon.js';
+import { getSelectionTextFromEditor } from './searchView.js';
 
 registerAction2(
 	class TextSearchQuickAccessAction extends Action2 {
@@ -26,7 +26,7 @@ registerAction2(
 			});
 		}
 
-		override async run(accessor: ServicesAccessor, _match: RenderableMatch | undefined): Promise<any> {
+		override async run(accessor: ServicesAccessor, match: RenderableMatch | undefined): Promise<any> {
 			const quickInputService = accessor.get(IQuickInputService);
 			const searchText = getSearchText(accessor) ?? '';
 			quickInputService.quickAccess.show(TEXT_SEARCH_QUICK_ACCESS_PREFIX + searchText, { preserveValue: !!searchText });

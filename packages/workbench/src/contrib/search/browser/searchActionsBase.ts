@@ -4,32 +4,32 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as DOM from '@sidex/base/browser/dom.js';
+import { Schemas } from '@sidex/base/common/network.js';
 import * as nls from '@sidex/base/nls.js';
-import * as SearchEditorConstants from '../../searchEditor/browser/constants.js';
+import { ICommandService } from '@sidex/platform/commands/common/commands.js';
+import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
 import { WorkbenchCompressibleAsyncDataTree } from '@sidex/platform/list/browser/listService.js';
-import { IViewsService } from '../../../services/views/common/viewsService.js';
-import { SearchView } from './searchView.js';
+import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
+import { IConfigurationResolverService } from '../../../services/configurationResolver/common/configurationResolver.js';
+import { IHistoryService } from '../../../services/history/common/history.js';
 import {
 	ISearchConfiguration,
 	ISearchConfigurationProperties,
 	VIEW_ID
 } from '../../../services/search/common/search.js';
+import { IViewsService } from '../../../services/views/common/viewsService.js';
+import * as SearchEditorConstants from '../../searchEditor/browser/constants.js';
+import { OpenSearchEditorArgs } from '../../searchEditor/browser/searchEditor.contribution.js';
+import { searchComparer } from './searchCompare.js';
 import {
-	isSearchTreeMatch,
-	RenderableMatch,
 	ISearchResult,
 	isSearchTreeFileMatch,
-	isSearchTreeFolderMatch
+	isSearchTreeFolderMatch,
+	isSearchTreeMatch,
+	RenderableMatch
 } from './searchTreeModel/searchTreeCommon.js';
-import { searchComparer } from './searchCompare.js';
-import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { ICommandService } from '@sidex/platform/commands/common/commands.js';
-import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
-import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
-import { IConfigurationResolverService } from '../../../services/configurationResolver/common/configurationResolver.js';
-import { IHistoryService } from '../../../services/history/common/history.js';
-import { OpenSearchEditorArgs } from '../../searchEditor/browser/searchEditor.contribution.js';
-import { Schemas } from '@sidex/base/common/network.js';
+import { SearchView } from './searchView.js';
 
 export const category = nls.localize2('search', 'Search');
 

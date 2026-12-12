@@ -3,7 +3,14 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { CancellationToken } from '@sidex/base/common/cancellation.js';
+import { Event } from '@sidex/base/common/event.js';
+import { URI } from '@sidex/base/common/uri.js';
 import { Range } from '@sidex/editor/common/core/range.js';
+import { ITextModel } from '@sidex/editor/common/model.js';
+import { IFileService, IFileStatWithPartialMetadata } from '@sidex/platform/files/common/files.js';
+import { IProgress, IProgressStep } from '@sidex/platform/progress/common/progress.js';
+import { ReplacePattern } from '../../../../services/search/common/replace.js';
 import {
 	IFileMatch,
 	ISearchComplete,
@@ -13,15 +20,8 @@ import {
 	ITextSearchQuery,
 	ITextSearchResult
 } from '../../../../services/search/common/search.js';
-import { CancellationToken } from '@sidex/base/common/cancellation.js';
-import { URI } from '@sidex/base/common/uri.js';
-import { ITextModel } from '@sidex/editor/common/model.js';
-import { IFileStatWithPartialMetadata, IFileService } from '@sidex/platform/files/common/files.js';
-import { IProgress, IProgressStep } from '@sidex/platform/progress/common/progress.js';
-import { ReplacePattern } from '../../../../services/search/common/replace.js';
 import { NotebookEditorWidget } from '../../../notebook/browser/notebookEditorWidget.js';
 import { RangeHighlightDecorations } from './rangeDecorations.js';
-import { Event } from '@sidex/base/common/event.js';
 
 export type FileMatchOrMatch = ISearchTreeFileMatch | ISearchTreeMatch;
 
@@ -319,7 +319,11 @@ export function isTextSearchHeading(obj: any): obj is ITextSearchHeading {
 
 export function isPlainTextSearchHeading(obj: any): obj is IPlainTextSearchHeading {
 	return (
-		isTextSearchHeading(obj) && typeof (<any>obj).replace === 'function' && typeof (<any>obj).replaceAll === 'function'
+		isTextSearchHeading(obj) &&
+		// eslint-disable-next-line local/code-no-any-casts
+		typeof (<any>obj).replace === 'function' &&
+		// eslint-disable-next-line local/code-no-any-casts
+		typeof (<any>obj).replaceAll === 'function'
 	);
 }
 
@@ -334,11 +338,19 @@ export function isSearchTreeFolderMatchWithResource(obj: any): obj is ISearchTre
 }
 
 export function isSearchTreeFolderMatchWorkspaceRoot(obj: any): obj is ISearchTreeFolderMatchWorkspaceRoot {
-	return isSearchTreeFolderMatchWithResource(obj) && typeof (<any>obj).createAndConfigureFileMatch === 'function';
+	return (
+		isSearchTreeFolderMatchWithResource(obj) &&
+		// eslint-disable-next-line local/code-no-any-casts
+		typeof (<any>obj).createAndConfigureFileMatch === 'function'
+	);
 }
 
 export function isSearchTreeFolderMatchNoRoot(obj: any): obj is ISearchTreeFolderMatchNoRoot {
-	return isSearchTreeFolderMatch(obj) && typeof (<any>obj).createAndConfigureFileMatch === 'function';
+	return (
+		isSearchTreeFolderMatch(obj) &&
+		// eslint-disable-next-line local/code-no-any-casts
+		typeof (<any>obj).createAndConfigureFileMatch === 'function'
+	);
 }
 
 export function isSearchTreeFileMatch(obj: any): obj is ISearchTreeFileMatch {

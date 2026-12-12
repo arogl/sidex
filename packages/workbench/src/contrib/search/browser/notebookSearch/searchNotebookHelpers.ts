@@ -3,17 +3,17 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { URI } from '@sidex/base/common/uri.js';
+import { Range } from '@sidex/editor/common/core/range.js';
 import { FindMatch } from '@sidex/editor/common/model.js';
 import { IFileMatch, ITextSearchMatch, TextSearchMatch } from '../../../../services/search/common/search.js';
-import { Range } from '@sidex/editor/common/core/range.js';
+import { CellWebviewFindMatch, ICellViewModel } from '../../../notebook/browser/notebookBrowser.js';
 import {
+	genericCellMatchesToTextSearchMatches,
 	INotebookCellMatchNoModel,
 	INotebookFileMatchNoModel,
-	genericCellMatchesToTextSearchMatches,
 	rawCellPrefix
 } from '../../common/searchNotebookHelpers.js';
-import { CellWebviewFindMatch, ICellViewModel } from '../../../notebook/browser/notebookBrowser.js';
-import { URI } from '@sidex/base/common/uri.js';
 
 export type INotebookCellMatch = INotebookCellMatchWithModel | INotebookCellMatchNoModel;
 export type INotebookFileMatch = INotebookFileMatchWithModel | INotebookFileMatchNoModel;
@@ -49,7 +49,7 @@ export function contentMatchesToTextSearchMatches(
 	contentMatches: FindMatch[],
 	cell: ICellViewModel
 ): ITextSearchMatch[] {
-	return genericCellMatchesToTextSearchMatches(contentMatches, (cell as any).textBuffer);
+	return genericCellMatchesToTextSearchMatches(contentMatches, cell.textBuffer);
 }
 
 export function webviewMatchesToTextSearchMatches(webviewMatches: CellWebviewFindMatch[]): ITextSearchMatch[] {

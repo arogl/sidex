@@ -4,8 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { defaultGenerator } from '@sidex/base/common/idGenerator.js';
-import { IFileQuery } from '../../../services/search/common/search.js';
 import { equals } from '@sidex/base/common/objects.js';
+import { IFileQuery } from '../../../services/search/common/search.js';
 
 enum LoadingPhase {
 	Created = 1,

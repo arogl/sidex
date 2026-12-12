@@ -3,12 +3,12 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { IDisposable, DisposableStore } from '@sidex/base/common/lifecycle.js';
+import { DisposableStore, IDisposable } from '@sidex/base/common/lifecycle.js';
 import { URI } from '@sidex/base/common/uri.js';
-import { ITextModel, TrackedRangeStickiness } from '@sidex/editor/common/model.js';
-import { ModelDecorationOptions } from '@sidex/editor/common/model/textModel.js';
-import { IModelService } from '@sidex/editor/common/services/model.js';
 import { Range } from '@sidex/editor/common/core/range.js';
+import { ModelDecorationOptions } from '@sidex/editor/common/model/textModel.js';
+import { ITextModel, TrackedRangeStickiness } from '@sidex/editor/common/model.js';
+import { IModelService } from '@sidex/editor/common/services/model.js';
 
 /**
  * Can add a range highlight decoration to a model.
@@ -32,7 +32,7 @@ export class RangeHighlightDecorations implements IDisposable {
 		this._decorationId = null;
 	}
 
-	highlightRange(resource: URI | ITextModel, range: Range, _ownerId: number = 0): void {
+	highlightRange(resource: URI | ITextModel, range: Range, ownerId: number = 0): void {
 		let model: ITextModel | null;
 		if (URI.isUri(resource)) {
 			model = this._modelService.getModel(resource);

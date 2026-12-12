@@ -14,7 +14,6 @@ import { IConfigurationService } from '@sidex/platform/configuration/common/conf
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { ILogService } from '@sidex/platform/log/common/log.js';
 import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
-import { INotebookSearchService } from '../../common/notebookSearch.js';
 import { ReplacePattern } from '../../../../services/search/common/replace.js';
 import {
 	IFileMatch,
@@ -28,15 +27,16 @@ import {
 	QueryType,
 	SearchCompletionExitCode
 } from '../../../../services/search/common/search.js';
+import { INotebookSearchService } from '../../common/notebookSearch.js';
+import { SearchResultImpl } from './searchResult.js';
 import {
 	IChangeEvent,
-	mergeSearchResultEvents,
-	SearchModelLocation,
 	ISearchModel,
 	ISearchResult,
-	SEARCH_MODEL_PREFIX
+	mergeSearchResultEvents,
+	SEARCH_MODEL_PREFIX,
+	SearchModelLocation
 } from './searchTreeCommon.js';
-import { SearchResultImpl } from './searchResult.js';
 import { ISearchViewModelWorkbenchService } from './searchViewModelWorkbenchService.js';
 
 export class SearchModelImpl extends Disposable implements ISearchModel {
@@ -358,6 +358,7 @@ export class SearchModelImpl extends Disposable implements ISearchModel {
 		this.searchResult.setCachedSearchComplete(completed, ai);
 
 		const options: IPatternInfo = Object.assign({}, this._searchQuery.contentPattern);
+		// eslint-disable-next-line local/code-no-any-casts
 		delete (options as any).pattern;
 
 		const stats = completed && (completed.stats as ITextSearchStats);

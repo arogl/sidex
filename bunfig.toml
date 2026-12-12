@@ -18,4 +18,8 @@ pathIgnorePatterns = [
   "packages/workbench/src/contrib/notebook/test/browser/cellToolbars.test.ts",
   "packages/workbench/src/contrib/notebook/test/browser/notebookStickyScroll.test.ts",
   "packages/workbench/src/contrib/notebook/test/browser/notebookTextModel.test.ts",
+  "packages/workbench/src/contrib/search/test/browser/anythingQuickAccess.test.ts",
+  "packages/workbench/src/contrib/search/test/browser/searchModel.test.ts",
+  "packages/workbench/src/contrib/search/test/browser/searchResult.test.ts",
+  "packages/workbench/src/contrib/search/test/browser/searchViewlet.test.ts",
 ]

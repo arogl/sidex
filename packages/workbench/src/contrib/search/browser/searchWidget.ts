@@ -3,53 +3,53 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import * as nls from '@sidex/base/nls.js';
 import * as dom from '@sidex/base/browser/dom.js';
 import { IKeyboardEvent } from '@sidex/base/browser/keyboardEvent.js';
 import { ActionBar } from '@sidex/base/browser/ui/actionbar/actionbar.js';
 import { Button, IButtonOptions } from '@sidex/base/browser/ui/button/button.js';
 import { IFindInputOptions } from '@sidex/base/browser/ui/findinput/findInput.js';
 import { ReplaceInput } from '@sidex/base/browser/ui/findinput/replaceInput.js';
+import { getDefaultHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegateFactory.js';
 import { IInputBoxStyles, IMessage, InputBox } from '@sidex/base/browser/ui/inputbox/inputBox.js';
+import { IToggleStyles, Toggle } from '@sidex/base/browser/ui/toggle/toggle.js';
 import { Widget } from '@sidex/base/browser/ui/widget.js';
 import { Action } from '@sidex/base/common/actions.js';
 import { Delayer, disposableTimeout } from '@sidex/base/common/async.js';
 import { Emitter, Event } from '@sidex/base/common/event.js';
 import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
+import { IDisposable, MutableDisposable } from '@sidex/base/common/lifecycle.js';
+import { isMacintosh } from '@sidex/base/common/platform.js';
+import { ThemeIcon } from '@sidex/base/common/themables.js';
+import * as nls from '@sidex/base/nls.js';
 import { CONTEXT_FIND_WIDGET_NOT_VISIBLE } from '@sidex/editor/contrib/find/browser/findModel.js';
+import { IAccessibilityService } from '@sidex/platform/accessibility/common/accessibility.js';
 import { IClipboardService } from '@sidex/platform/clipboard/common/clipboardService.js';
 import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
 import { ContextKeyExpr, IContextKey, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
 import { IContextMenuService, IContextViewService } from '@sidex/platform/contextview/browser/contextView.js';
+import { ContextScopedReplaceInput } from '@sidex/platform/history/browser/contextScopedHistoryWidget.js';
+import { showHistoryKeybindingHint } from '@sidex/platform/history/browser/historyWidgetKeybindingHint.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
 import { KeybindingsRegistry, KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
+import { defaultInputBoxStyles, defaultToggleStyles } from '@sidex/platform/theme/browser/defaultStyles.js';
+import { GroupModelChangeKind } from '../../../common/editor.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { ISearchConfigurationProperties } from '../../../services/search/common/search.js';
-import { ThemeIcon } from '@sidex/base/common/themables.js';
-import { ContextScopedReplaceInput } from '@sidex/platform/history/browser/contextScopedHistoryWidget.js';
-import { isSearchViewFocused, getSearchView } from './searchActionsBase.js';
-import * as Constants from '../common/constants.js';
-import { IAccessibilityService } from '@sidex/platform/accessibility/common/accessibility.js';
-import { isMacintosh } from '@sidex/base/common/platform.js';
-import { IToggleStyles, Toggle } from '@sidex/base/browser/ui/toggle/toggle.js';
 import { IViewsService } from '../../../services/views/common/viewsService.js';
+import { NotebookFindFilters } from '../../notebook/browser/contrib/find/findFilters.js';
+import { NotebookFindScopeType } from '../../notebook/common/notebookCommon.js';
+import { NotebookEditorInput } from '../../notebook/common/notebookEditorInput.js';
+import { ToggleSearchEditorContextLinesCommandId } from '../../searchEditor/browser/constants.js';
+import * as Constants from '../common/constants.js';
+import { getSearchView, isSearchViewFocused } from './searchActionsBase.js';
+import { SearchFindInput } from './searchFindInput.js';
 import {
-	searchReplaceAllIcon,
 	searchHideReplaceIcon,
+	searchReplaceAllIcon,
 	searchShowContextIcon,
 	searchShowReplaceIcon
 } from './searchIcons.js';
-import { ToggleSearchEditorContextLinesCommandId } from '../../searchEditor/browser/constants.js';
-import { showHistoryKeybindingHint } from '@sidex/platform/history/browser/historyWidgetKeybindingHint.js';
-import { defaultInputBoxStyles, defaultToggleStyles } from '@sidex/platform/theme/browser/defaultStyles.js';
-import { NotebookFindFilters } from '../../notebook/browser/contrib/find/findFilters.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
-import { NotebookEditorInput } from '../../notebook/common/notebookEditorInput.js';
-import { GroupModelChangeKind } from '../../../common/editor.js';
-import { SearchFindInput } from './searchFindInput.js';
-import { getDefaultHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegateFactory.js';
-import { IDisposable, MutableDisposable } from '@sidex/base/common/lifecycle.js';
-import { NotebookFindScopeType } from '../../notebook/common/notebookCommon.js';
 
 /** Specified in searchview.css */
 const SingleLineInputHeight = 26;
@@ -767,8 +767,9 @@ export class SearchWidget extends Widget {
 						matchienessHeuristic < 50
 							? 1
 							: matchienessHeuristic < 100
-								? 5 // expressions like `.` or `\w`
-								: 10; // only things matching empty string
+								? 5
+								: // expressions like `.` or `\w`
+									10; // only things matching empty string
 
 					this.submitSearch(true, this.searchConfiguration.searchOnTypeDebouncePeriod * delayMultiplier);
 				} catch {
@@ -801,12 +802,14 @@ export class SearchWidget extends Widget {
 			}
 			keyboardEvent.preventDefault();
 		} else if (keyboardEvent.equals(KeyCode.UpArrow)) {
+			// eslint-disable-next-line no-restricted-syntax
 			stopPropagationForMultiLineUpwards(
 				keyboardEvent,
 				this.searchInput?.getValue() ?? '',
 				this.searchInput?.domNode.querySelector('textarea') ?? null
 			);
 		} else if (keyboardEvent.equals(KeyCode.DownArrow)) {
+			// eslint-disable-next-line no-restricted-syntax
 			stopPropagationForMultiLineDownwards(
 				keyboardEvent,
 				this.searchInput?.getValue() ?? '',
@@ -878,12 +881,14 @@ export class SearchWidget extends Widget {
 			this.searchInput?.focus();
 			keyboardEvent.preventDefault();
 		} else if (keyboardEvent.equals(KeyCode.UpArrow)) {
+			// eslint-disable-next-line no-restricted-syntax
 			stopPropagationForMultiLineUpwards(
 				keyboardEvent,
 				this.replaceInput?.getValue() ?? '',
 				this.replaceInput?.domNode.querySelector('textarea') ?? null
 			);
 		} else if (keyboardEvent.equals(KeyCode.DownArrow)) {
+			// eslint-disable-next-line no-restricted-syntax
 			stopPropagationForMultiLineDownwards(
 				keyboardEvent,
 				this.replaceInput?.getValue() ?? '',

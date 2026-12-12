@@ -5,50 +5,50 @@
 
 import * as DOM from '@sidex/base/browser/dom.js';
 import { CountBadge } from '@sidex/base/browser/ui/countBadge/countBadge.js';
+import type { IManagedHover } from '@sidex/base/browser/ui/hover/hover.js';
+import { getDefaultHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegateFactory.js';
 import { IListVirtualDelegate } from '@sidex/base/browser/ui/list/list.js';
 import { IListAccessibilityProvider } from '@sidex/base/browser/ui/list/listWidget.js';
+import { ICompressedTreeNode } from '@sidex/base/browser/ui/tree/compressedObjectTreeModel.js';
+import { ICompressibleTreeRenderer } from '@sidex/base/browser/ui/tree/objectTree.js';
 import { ITreeNode } from '@sidex/base/browser/ui/tree/tree.js';
+import { Codicon } from '@sidex/base/common/codicons.js';
 import { Disposable, DisposableStore } from '@sidex/base/common/lifecycle.js';
 import * as paths from '@sidex/base/common/path.js';
+import { isEqual } from '@sidex/base/common/resources.js';
 import * as nls from '@sidex/base/nls.js';
+import { HiddenItemStrategy, MenuWorkbenchToolBar } from '@sidex/platform/actions/browser/toolbar.js';
+import { MenuId } from '@sidex/platform/actions/common/actions.js';
 import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
 import { FileKind } from '@sidex/platform/files/common/files.js';
+import { IHoverService } from '@sidex/platform/hover/browser/hover.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
+import { ServiceCollection } from '@sidex/platform/instantiation/common/serviceCollection.js';
 import { ILabelService } from '@sidex/platform/label/common/label.js';
-import { ISearchConfigurationProperties } from '../../../services/search/common/search.js';
+import { defaultCountBadgeStyles } from '@sidex/platform/theme/browser/defaultStyles.js';
 import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
 import { IResourceLabel, ResourceLabels } from '../../../browser/labels.js';
-import { SearchView } from './searchView.js';
-import { isEqual } from '@sidex/base/common/resources.js';
-import { ICompressibleTreeRenderer } from '@sidex/base/browser/ui/tree/objectTree.js';
-import { ICompressedTreeNode } from '@sidex/base/browser/ui/tree/compressedObjectTreeModel.js';
-import { MenuId } from '@sidex/platform/actions/common/actions.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
-import { HiddenItemStrategy, MenuWorkbenchToolBar } from '@sidex/platform/actions/browser/toolbar.js';
-import { ISearchActionContext } from './searchActionsRemoveReplace.js';
-import { IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
-import { ServiceCollection } from '@sidex/platform/instantiation/common/serviceCollection.js';
-import { defaultCountBadgeStyles } from '@sidex/platform/theme/browser/defaultStyles.js';
+import { ISearchConfigurationProperties } from '../../../services/search/common/search.js';
 import { SearchContext } from '../common/constants.js';
-import { getDefaultHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegateFactory.js';
-import type { IManagedHover } from '@sidex/base/browser/ui/hover/hover.js';
-import { IHoverService } from '@sidex/platform/hover/browser/hover.js';
-import { Codicon } from '@sidex/base/common/codicons.js';
+import { isSearchTreeAIFileMatch } from './AISearch/aiSearchModelBase.js';
+import { ISearchActionContext } from './searchActionsRemoveReplace.js';
 import {
-	ISearchTreeMatch,
-	isSearchTreeMatch,
-	RenderableMatch,
-	ITextSearchHeading,
-	ISearchTreeFolderMatch,
+	ISearchModel,
 	ISearchTreeFileMatch,
+	ISearchTreeFolderMatch,
+	ISearchTreeMatch,
+	ITextSearchHeading,
+	isPlainTextSearchHeading,
 	isSearchTreeFileMatch,
 	isSearchTreeFolderMatch,
-	isTextSearchHeading,
-	ISearchModel,
-	isSearchTreeFolderMatchWorkspaceRoot,
 	isSearchTreeFolderMatchNoRoot,
-	isPlainTextSearchHeading
+	isSearchTreeFolderMatchWorkspaceRoot,
+	isSearchTreeMatch,
+	isTextSearchHeading,
+	RenderableMatch
 } from './searchTreeModel/searchTreeCommon.js';
-import { isSearchTreeAIFileMatch } from './AISearch/aiSearchModelBase.js';
+import { SearchView } from './searchView.js';
 
 interface IFolderMatchTemplate {
 	label: IResourceLabel;
@@ -93,7 +93,7 @@ interface IMatchTemplate {
 export class SearchDelegate implements IListVirtualDelegate<RenderableMatch> {
 	public static ITEM_HEIGHT = 22;
 
-	getHeight(_element: RenderableMatch): number {
+	getHeight(element: RenderableMatch): number {
 		return SearchDelegate.ITEM_HEIGHT;
 	}
 
@@ -201,9 +201,9 @@ export class TextSearchResultRenderer
 	}
 
 	renderCompressedElements(
-		_node: ITreeNode<ICompressedTreeNode<ITextSearchHeading>, any>,
-		_index: number,
-		_templateData: ITextSearchResultTemplate
+		node: ITreeNode<ICompressedTreeNode<ITextSearchHeading>, any>,
+		index: number,
+		templateData: ITextSearchResultTemplate
 	): void {}
 }
 export class FolderMatchRenderer
@@ -378,9 +378,9 @@ export class FileMatchRenderer
 	}
 
 	renderCompressedElements(
-		_node: ITreeNode<ICompressedTreeNode<ISearchTreeFileMatch>, any>,
-		_index: number,
-		_templateData: IFileMatchTemplate
+		node: ITreeNode<ICompressedTreeNode<ISearchTreeFileMatch>, any>,
+		index: number,
+		templateData: IFileMatchTemplate
 	): void {
 		throw new Error('Should never happen since node is incompressible.');
 	}
@@ -462,7 +462,7 @@ export class FileMatchRenderer
 
 		// when hidesExplorerArrows: true, then the file nodes should still have a twistie because it would otherwise
 		// be hard to tell whether the node is collapsed or expanded.
-
+		// eslint-disable-next-line no-restricted-syntax
 		const twistieContainer = templateData.el.parentElement?.parentElement?.querySelector('.monaco-tl-twistie');
 		twistieContainer?.classList.add('force-twistie');
 	}
@@ -495,9 +495,9 @@ export class MatchRenderer
 		super();
 	}
 	renderCompressedElements(
-		_node: ITreeNode<ICompressedTreeNode<ISearchTreeMatch>, void>,
-		_index: number,
-		_templateData: IMatchTemplate
+		node: ITreeNode<ICompressedTreeNode<ISearchTreeMatch>, void>,
+		index: number,
+		templateData: IMatchTemplate
 	): void {
 		throw new Error('Should never happen since node is incompressible.');
 	}

@@ -3,40 +3,40 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import * as nls from '@sidex/base/nls.js';
-import { URI } from '@sidex/base/common/uri.js';
-import * as network from '@sidex/base/common/network.js';
-import { Disposable, IReference } from '@sidex/base/common/lifecycle.js';
-import { IReplaceService } from './replace.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
-import { IModelService } from '@sidex/editor/common/services/model.js';
-import { ILanguageService } from '@sidex/editor/common/languages/language.js';
-import { ISearchViewModelWorkbenchService } from './searchTreeModel/searchViewModelWorkbenchService.js';
-import { IProgress, IProgressStep } from '@sidex/platform/progress/common/progress.js';
-import { ITextModelService, ITextModelContentProvider } from '@sidex/editor/common/services/resolverService.js';
-import { IWorkbenchContribution } from '../../../common/contributions.js';
-import { ScrollType } from '@sidex/editor/common/editorCommon.js';
-import { ITextModel } from '@sidex/editor/common/model.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
-import { createTextBufferFactoryFromSnapshot } from '@sidex/editor/common/model/textModel.js';
-import { ITextFileService } from '../../../services/textfile/common/textfiles.js';
-import { IBulkEditService, ResourceTextEdit } from '@sidex/editor/browser/services/bulkEditService.js';
-import { Range } from '@sidex/editor/common/core/range.js';
-import { EditOperation, ISingleEditOperation } from '@sidex/editor/common/core/editOperation.js';
-import { ILabelService } from '@sidex/platform/label/common/label.js';
-import { dirname } from '@sidex/base/common/resources.js';
 import { Promises } from '@sidex/base/common/async.js';
+import { Disposable, IReference } from '@sidex/base/common/lifecycle.js';
+import * as network from '@sidex/base/common/network.js';
+import { dirname } from '@sidex/base/common/resources.js';
+import { URI } from '@sidex/base/common/uri.js';
+import * as nls from '@sidex/base/nls.js';
+import { IBulkEditService, ResourceTextEdit } from '@sidex/editor/browser/services/bulkEditService.js';
+import { EditOperation, ISingleEditOperation } from '@sidex/editor/common/core/editOperation.js';
+import { Range } from '@sidex/editor/common/core/range.js';
+import { ScrollType } from '@sidex/editor/common/editorCommon.js';
+import { ILanguageService } from '@sidex/editor/common/languages/language.js';
+import { createTextBufferFactoryFromSnapshot } from '@sidex/editor/common/model/textModel.js';
+import { ITextModel } from '@sidex/editor/common/model.js';
+import { IModelService } from '@sidex/editor/common/services/model.js';
+import { ITextModelContentProvider, ITextModelService } from '@sidex/editor/common/services/resolverService.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
+import { ILabelService } from '@sidex/platform/label/common/label.js';
+import { IProgress, IProgressStep } from '@sidex/platform/progress/common/progress.js';
+import { IWorkbenchContribution } from '../../../common/contributions.js';
 import { SaveSourceRegistry } from '../../../common/editor.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
+import { ITextFileService } from '../../../services/textfile/common/textfiles.js';
 import { CellUri, IResolvedNotebookEditorModel } from '../../notebook/common/notebookCommon.js';
 import { INotebookEditorModelResolverService } from '../../notebook/common/notebookEditorModelResolverService.js';
+import { isIMatchInNotebook } from './notebookSearch/notebookSearchModelBase.js';
+import { IReplaceService } from './replace.js';
 import {
-	ISearchTreeFileMatch,
-	isSearchTreeFileMatch,
-	ISearchTreeMatch,
 	FileMatchOrMatch,
+	ISearchTreeFileMatch,
+	ISearchTreeMatch,
+	isSearchTreeFileMatch,
 	isSearchTreeMatch
 } from './searchTreeModel/searchTreeCommon.js';
-import { isIMatchInNotebook } from './notebookSearch/notebookSearchModelBase.js';
+import { ISearchViewModelWorkbenchService } from './searchTreeModel/searchViewModelWorkbenchService.js';
 
 const REPLACE_PREVIEW = 'replacePreview';
 
@@ -160,7 +160,7 @@ export class ReplaceService implements IReplaceService {
 					let ref: IReference<IResolvedNotebookEditorModel> | undefined;
 					try {
 						ref = await this.notebookEditorModelResolverService.resolve(notebookResource);
-						await (ref.object as any).save({ source: ReplaceService.REPLACE_SAVE_SOURCE });
+						await ref.object.save({ source: ReplaceService.REPLACE_SAVE_SOURCE });
 					} finally {
 						ref?.dispose();
 					}

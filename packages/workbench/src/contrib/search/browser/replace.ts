@@ -5,7 +5,7 @@
 
 import { createDecorator } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IProgress, IProgressStep } from '@sidex/platform/progress/common/progress.js';
-import { ISearchTreeFileMatch, ISearchTreeMatch, FileMatchOrMatch } from './searchTreeModel/searchTreeCommon.js';
+import { FileMatchOrMatch, ISearchTreeFileMatch, ISearchTreeMatch } from './searchTreeModel/searchTreeCommon.js';
 
 export const IReplaceService = createDecorator<IReplaceService>('replaceService');
 

@@ -3,23 +3,23 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import * as nls from '@sidex/base/nls.js';
 import * as dom from '@sidex/base/browser/dom.js';
+import { SeverityIcon } from '@sidex/base/browser/ui/severityIcon/severityIcon.js';
 import { DisposableStore } from '@sidex/base/common/lifecycle.js';
 import { parseLinkedText } from '@sidex/base/common/linkedText.js';
+import { Schemas } from '@sidex/base/common/network.js';
 import Severity from '@sidex/base/common/severity.js';
+import { URI } from '@sidex/base/common/uri.js';
+import * as nls from '@sidex/base/nls.js';
+import { ICommandService } from '@sidex/platform/commands/common/commands.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { INotificationService } from '@sidex/platform/notification/common/notification.js';
-import { SeverityIcon } from '@sidex/base/browser/ui/severityIcon/severityIcon.js';
+import { Link } from '@sidex/platform/opener/browser/link.js';
+import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
 import {
 	TextSearchCompleteMessage,
 	TextSearchCompleteMessageType
 } from '../../../services/search/common/searchExtTypes.js';
-import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
-import { Schemas } from '@sidex/base/common/network.js';
-import { ICommandService } from '@sidex/platform/commands/common/commands.js';
-import { Link } from '@sidex/platform/opener/browser/link.js';
-import { URI } from '@sidex/base/common/uri.js';
 
 export const renderSearchMessage = (
 	message: TextSearchCompleteMessage,
@@ -56,6 +56,7 @@ export const renderSearchMessage = (
 					const parsed = URI.parse(href, true);
 					if (parsed.scheme === Schemas.command && message.trusted) {
 						const result = await commandService.executeCommand(parsed.path);
+						// eslint-disable-next-line local/code-no-any-casts
 						if ((result as any)?.triggerSearch) {
 							triggerSearch();
 						}

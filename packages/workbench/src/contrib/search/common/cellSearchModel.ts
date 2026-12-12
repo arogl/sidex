@@ -5,9 +5,9 @@
 
 import { Disposable } from '@sidex/base/common/lifecycle.js';
 import { Range } from '@sidex/editor/common/core/range.js';
-import { DefaultEndOfLine, FindMatch, IReadonlyTextBuffer } from '@sidex/editor/common/model.js';
 import { PieceTreeTextBufferBuilder } from '@sidex/editor/common/model/pieceTreeTextBuffer/pieceTreeTextBufferBuilder.js';
 import { SearchParams } from '@sidex/editor/common/model/textModelSearch.js';
+import { DefaultEndOfLine, FindMatch, IReadonlyTextBuffer } from '@sidex/editor/common/model.js';
 
 interface RawOutputFindMatch {
 	textBuffer: IReadonlyTextBuffer;
