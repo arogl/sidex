@@ -5,10 +5,11 @@
 
 import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
 import * as platform from '@sidex/base/common/platform.js';
-import { AbstractGotoLineQuickAccessProvider } from '@sidex/editor/contrib/quickAccess/browser/gotoLineQuickAccess.js';
+import { assertType } from '@sidex/base/common/types.js';
 import * as nls from '@sidex/base/nls.js';
+import { AbstractGotoLineQuickAccessProvider } from '@sidex/editor/contrib/quickAccess/browser/gotoLineQuickAccess.js';
+import { CommandsRegistry } from '@sidex/platform/commands/common/commands.js';
 import {
-	ConfigurationScope,
 	Extensions as ConfigurationExtensions,
 	IConfigurationRegistry
 } from '@sidex/platform/configuration/common/configurationRegistry.js';
@@ -16,43 +17,30 @@ import { ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js'
 import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
 import { InstantiationType, registerSingleton } from '@sidex/platform/instantiation/common/extensions.js';
 import {
-	Extensions as QuickAccessExtensions,
-	IQuickAccessRegistry
+	IQuickAccessRegistry,
+	Extensions as QuickAccessExtensions
 } from '@sidex/platform/quickinput/common/quickAccess.js';
 import { Registry } from '@sidex/platform/registry/common/platform.js';
 import { ViewPaneContainer } from '../../../browser/parts/views/viewPaneContainer.js';
 import { defaultQuickAccessContextKeyValue } from '../../../browser/quickaccess.js';
 import {
-	Extensions as ViewExtensions,
 	IViewContainersRegistry,
 	IViewDescriptor,
 	IViewsRegistry,
-	ViewContainerLocation
+	ViewContainerLocation,
+	Extensions as ViewExtensions
 } from '../../../common/views.js';
+import { SemanticSearchBehavior, VIEW_ID, VIEWLET_ID, ViewMode } from '../../../services/search/common/search.js';
 import { GotoSymbolQuickAccessProvider } from '../../codeEditor/browser/quickaccess/gotoSymbolQuickAccess.js';
+import * as Constants from '../common/constants.js';
+import { getWorkspaceSymbols, IWorkspaceSymbol, searchConfigurationNode } from '../common/search.js';
 import { AnythingQuickAccessProvider } from './anythingQuickAccess.js';
-import { registerContributions as replaceContributions } from './replaceContributions.js';
-import { registerContributions as notebookSearchContributions } from './notebookSearch/notebookSearchContributions.js';
 import { searchViewIcon } from './searchIcons.js';
+import { SearchViewModelWorkbenchService } from './searchTreeModel/searchModel.js';
+import { ISearchViewModelWorkbenchService } from './searchTreeModel/searchViewModelWorkbenchService.js';
 import { SearchView } from './searchView.js';
 import { registerContributions as searchWidgetContributions } from './searchWidget.js';
 import { SymbolsQuickAccessProvider } from './symbolsQuickAccess.js';
-import { ISearchHistoryService, SearchHistoryService } from '../common/searchHistoryService.js';
-import { SearchViewModelWorkbenchService } from './searchTreeModel/searchModel.js';
-import { ISearchViewModelWorkbenchService } from './searchTreeModel/searchViewModelWorkbenchService.js';
-import {
-	SearchSortOrder,
-	SEARCH_EXCLUDE_CONFIG,
-	VIEWLET_ID,
-	ViewMode,
-	VIEW_ID,
-	DEFAULT_MAX_SEARCH_RESULTS,
-	SemanticSearchBehavior
-} from '../../../services/search/common/search.js';
-import { CommandsRegistry } from '@sidex/platform/commands/common/commands.js';
-import { assertType } from '@sidex/base/common/types.js';
-import { getWorkspaceSymbols, IWorkspaceSymbol } from '../common/search.js';
-import * as Constants from '../common/constants.js';
 
 import './searchActionsCopy.js';
 import './searchActionsFind.js';
@@ -61,20 +49,18 @@ import './searchActionsRemoveReplace.js';
 import './searchActionsSymbol.js';
 import './searchActionsTopBar.js';
 import './searchActionsTextQuickAccess.js';
-import { TEXT_SEARCH_QUICK_ACCESS_PREFIX, TextSearchQuickAccess } from './quickTextSearch/textSearchQuickAccess.js';
+import './search.common.contribution.js';
+import { AccessibleViewRegistry } from '@sidex/platform/accessibility/browser/accessibleViewRegistry.js';
 import { Extensions, IConfigurationMigrationRegistry } from '../../../common/configuration.js';
 import {
 	registerWorkbenchContribution2 as _registerWorkbenchContribution2,
 	WorkbenchPhase as _WorkbenchPhase
 } from '../../../common/contributions.js';
-import { AccessibleViewRegistry } from '@sidex/platform/accessibility/browser/accessibleViewRegistry.js';
+import { TEXT_SEARCH_QUICK_ACCESS_PREFIX, TextSearchQuickAccess } from './quickTextSearch/textSearchQuickAccess.js';
 import { SearchAccessibilityHelp } from './searchAccessibilityHelp.js';
 
 registerSingleton(ISearchViewModelWorkbenchService, SearchViewModelWorkbenchService, InstantiationType.Delayed);
-registerSingleton(ISearchHistoryService, SearchHistoryService, InstantiationType.Delayed);
 
-replaceContributions();
-notebookSearchContributions();
 searchWidgetContributions();
 
 AccessibleViewRegistry.register(new SearchAccessibilityHelp());
@@ -168,45 +154,8 @@ quickAccessRegistry.registerQuickAccessProvider({
 // Configuration
 const configurationRegistry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration);
 configurationRegistry.registerConfiguration({
-	id: 'search',
-	order: 13,
-	title: nls.localize('searchConfigurationTitle', 'Search'),
-	type: 'object',
+	...searchConfigurationNode,
 	properties: {
-		[SEARCH_EXCLUDE_CONFIG]: {
-			type: 'object',
-			markdownDescription: nls.localize(
-				'exclude',
-				'Configure [glob patterns](https://code.visualstudio.com/docs/editor/codebasics#_advanced-search-options) for excluding files and folders in fulltext searches and file search in quick open. To exclude files from the recently opened list in quick open, patterns must be absolute (for example `**/node_modules/**`). Inherits all glob patterns from the `#files.exclude#` setting.'
-			),
-			default: { '**/node_modules': true, '**/bower_components': true, '**/*.code-search': true },
-			additionalProperties: {
-				anyOf: [
-					{
-						type: 'boolean',
-						description: nls.localize(
-							'exclude.boolean',
-							'The glob pattern to match file paths against. Set to true or false to enable or disable the pattern.'
-						)
-					},
-					{
-						type: 'object',
-						properties: {
-							when: {
-								type: 'string', // expression ({ "**/*.js": { "when": "$(basename).js" } })
-								pattern: '\\w*\\$\\(basename\\)\\w*',
-								default: '$(basename).ext',
-								markdownDescription: nls.localize(
-									{ key: 'exclude.when', comment: ['\\$(basename) should not be translated'] },
-									'Additional check on the siblings of a matching file. Use \\$(basename) as variable for the matching file name.'
-								)
-							}
-						}
-					}
-				]
-			},
-			scope: ConfigurationScope.RESOURCE
-		},
 		[SEARCH_MODE_CONFIG]: {
 			type: 'string',
 			enum: ['view', 'reuseEditor', 'newEditor'],
@@ -245,35 +194,6 @@ configurationRegistry.registerConfiguration({
 			),
 			default: false
 		},
-		'search.useIgnoreFiles': {
-			type: 'boolean',
-			markdownDescription: nls.localize(
-				'useIgnoreFiles',
-				'Controls whether to use `.gitignore` and `.ignore` files when searching for files.'
-			),
-			default: true,
-			scope: ConfigurationScope.RESOURCE
-		},
-		'search.useGlobalIgnoreFiles': {
-			type: 'boolean',
-			markdownDescription: nls.localize(
-				'useGlobalIgnoreFiles',
-				'Controls whether to use your global gitignore file (for example, from `$HOME/.config/git/ignore`) when searching for files. Requires {0} to be enabled.',
-				'`#search.useIgnoreFiles#`'
-			),
-			default: false,
-			scope: ConfigurationScope.RESOURCE
-		},
-		'search.useParentIgnoreFiles': {
-			type: 'boolean',
-			markdownDescription: nls.localize(
-				'useParentIgnoreFiles',
-				'Controls whether to use `.gitignore` and `.ignore` files in parent directories when searching for files. Requires {0} to be enabled.',
-				'`#search.useIgnoreFiles#`'
-			),
-			default: false,
-			scope: ConfigurationScope.RESOURCE
-		},
 		'search.quickOpen.includeSymbols': {
 			type: 'boolean',
 			description: nls.localize(
@@ -281,14 +201,6 @@ configurationRegistry.registerConfiguration({
 				'Whether to include results from a global symbol search in the file results for Quick Open.'
 			),
 			default: false
-		},
-		'search.ripgrep.maxThreads': {
-			type: 'number',
-			description: nls.localize(
-				'search.ripgrep.maxThreads',
-				'Number of threads to use for searching. When set to 0, the engine automatically determines this value.'
-			),
-			default: 0
 		},
 		'search.quickOpen.includeHistory': {
 			type: 'boolean',
@@ -317,19 +229,6 @@ configurationRegistry.registerConfiguration({
 				'Controls sorting order of editor history in quick open when filtering.'
 			)
 		},
-		'search.followSymlinks': {
-			type: 'boolean',
-			description: nls.localize('search.followSymlinks', 'Controls whether to follow symlinks while searching.'),
-			default: true
-		},
-		'search.smartCase': {
-			type: 'boolean',
-			description: nls.localize(
-				'search.smartCase',
-				'Search case-insensitively if the pattern is all lowercase, otherwise, search case-sensitively.'
-			),
-			default: false
-		},
 		'search.globalFindClipboard': {
 			type: 'boolean',
 			default: false,
@@ -350,14 +249,6 @@ configurationRegistry.registerConfiguration({
 			deprecationMessage: nls.localize(
 				'search.location.deprecationMessage',
 				'This setting is deprecated. You can drag the search icon to a new location instead.'
-			)
-		},
-		'search.maxResults': {
-			type: ['number', 'null'],
-			default: DEFAULT_MAX_SEARCH_RESULTS,
-			markdownDescription: nls.localize(
-				'search.maxResults',
-				'Controls the maximum number of search results, this can be set to `null` (empty) to return unlimited results.'
 			)
 		},
 		'search.collapseResults': {
@@ -418,11 +309,6 @@ configurationRegistry.registerConfiguration({
 				'Controls the positioning of the actionbar on rows in the Search view.'
 			)
 		},
-		'search.searchOnType': {
-			type: 'boolean',
-			default: true,
-			description: nls.localize('search.searchOnType', 'Search all files as you type.')
-		},
 		'search.seedWithNearestWord': {
 			type: 'boolean',
 			default: false,
@@ -437,15 +323,6 @@ configurationRegistry.registerConfiguration({
 			markdownDescription: nls.localize(
 				'search.seedOnFocus',
 				"Update the search query to the editor's selected text when focusing the Search view. This happens either on click or when triggering the `workbench.views.search.focus` command."
-			)
-		},
-		'search.searchOnTypeDebouncePeriod': {
-			type: 'number',
-			default: 300,
-			markdownDescription: nls.localize(
-				'search.searchOnTypeDebouncePeriod',
-				'When {0} is enabled, controls the timeout in milliseconds between a character being typed and the search starting. Has no effect when {0} is disabled.',
-				'`#search.searchOnType#`'
 			)
 		},
 		'search.searchEditor.doubleClickBehaviour': {
@@ -515,30 +392,6 @@ configurationRegistry.registerConfiguration({
 				'search.searchEditor.focusResultsOnSearch',
 				'When a search is triggered, focus the Search Editor results instead of the Search Editor input.'
 			)
-		},
-		'search.sortOrder': {
-			type: 'string',
-			enum: [
-				SearchSortOrder.Default,
-				SearchSortOrder.FileNames,
-				SearchSortOrder.Type,
-				SearchSortOrder.Modified,
-				SearchSortOrder.CountDescending,
-				SearchSortOrder.CountAscending
-			],
-			default: SearchSortOrder.Default,
-			enumDescriptions: [
-				nls.localize('searchSortOrder.default', 'Results are sorted by folder and file names, in alphabetical order.'),
-				nls.localize(
-					'searchSortOrder.filesOnly',
-					'Results are sorted by file names ignoring folder order, in alphabetical order.'
-				),
-				nls.localize('searchSortOrder.type', 'Results are sorted by file extensions, in alphabetical order.'),
-				nls.localize('searchSortOrder.modified', 'Results are sorted by file last modified date, in descending order.'),
-				nls.localize('searchSortOrder.countDescending', 'Results are sorted by count per file, in descending order.'),
-				nls.localize('searchSortOrder.countAscending', 'Results are sorted by count per file, in ascending order.')
-			],
-			description: nls.localize('search.sortOrder', 'Controls sorting order of search results.')
 		},
 		'search.decorations.colors': {
 			type: 'boolean',
