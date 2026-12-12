@@ -10,9 +10,10 @@ import { Emitter } from '@sidex/base/common/event.js';
 import { MarkdownString } from '@sidex/base/common/htmlContent.js';
 import type { IDisposable } from '@sidex/base/common/lifecycle.js';
 import { Disposable } from '@sidex/base/common/lifecycle.js';
+import { ResourceMap } from '@sidex/base/common/map.js';
 import { Schemas } from '@sidex/base/common/network.js';
 import type { IObservable } from '@sidex/base/common/observable.js';
-import { observableValue } from '@sidex/base/common/observable.js';
+import { autorun, observableValue } from '@sidex/base/common/observable.js';
 import { basename, relativePath } from '@sidex/base/common/resources.js';
 import { ResourceTree } from '@sidex/base/common/resourceTree.js';
 import { ThemeIcon } from '@sidex/base/common/themables.js';
@@ -40,6 +41,7 @@ import type {
 	IWatchOptions
 } from '@sidex/platform/files/common/files.js';
 import {
+	FileChangeType,
 	FilePermission,
 	FileSystemProviderCapabilities,
 	FileType,
@@ -74,6 +76,7 @@ import type {
 	ISCMHistoryOptions,
 	ISCMHistoryProvider
 } from '../common/history.js';
+import { IQuickDiffService } from '../common/quickDiff.js';
 import {
 	ISCMActionButtonDescriptor,
 	ISCMProvider,
@@ -171,14 +174,26 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 	private readonly _onDidChangeFile = new Emitter<readonly IFileChange[]>();
 	readonly onDidChangeFile: Event<readonly IFileChange[]> = this._onDidChangeFile.event;
 
+	/** Originals that have been read, so they can be reloaded when HEAD moves. */
+	private readonly _read = new ResourceMap<URI>();
+	private _mtime = 0;
+
 	constructor(private readonly _workspaceRoot: string) {}
+
+	/** Reports every HEAD-relative original as changed. */
+	invalidate(): void {
+		this._mtime++;
+		this._onDidChangeFile.fire(
+			Array.from(this._read.values()).map(resource => ({ resource, type: FileChangeType.UPDATED }))
+		);
+	}
 
 	watch(_resource: URI, _opts: IWatchOptions): IDisposable {
 		return Disposable.None;
 	}
 
 	async stat(_resource: URI): Promise<IStat> {
-		return { type: FileType.File, ctime: 0, mtime: 0, size: 0, permissions: FilePermission.Readonly };
+		return { type: FileType.File, ctime: 0, mtime: this._mtime, size: 0, permissions: FilePermission.Readonly };
 	}
 
 	async mkdir(_resource: URI): Promise<void> {
@@ -200,6 +215,9 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 	async readFile(resource: URI): Promise<Uint8Array> {
 		const filePath = resource.path.startsWith('/') ? resource.path.slice(1) : resource.path;
 		const gitRef = resource.query || 'HEAD';
+		if (!resource.query) {
+			this._read.set(resource, resource);
+		}
 		const invoke = await getTauriInvoke();
 		if (!invoke) {
 			return new Uint8Array();
@@ -858,6 +876,12 @@ class TauriGitSCMProvider extends Disposable implements ISCMProvider {
 		if (!relPath) {
 			return null;
 		}
+		try {
+			// Untracked and ignored files have no original, so they get no diff decorations.
+			await invokeGit('git_run', { path: this.rootUri.fsPath, args: ['cat-file', '-e', `HEAD:${relPath}`] });
+		} catch {
+			return null;
+		}
 		return URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${relPath}` });
 	}
 
@@ -1163,7 +1187,8 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 		@IFileService private readonly fileService: IFileService,
 		@IDecorationsService private readonly decorationsService: IDecorationsService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
-		@IQuickInputService quickInputService: IQuickInputService
+		@IQuickInputService quickInputService: IQuickInputService,
+		@IQuickDiffService private readonly quickDiffService: IQuickDiffService
 	) {
 		super();
 		(globalThis as any).__sidex_quickInputService = quickInputService;
@@ -1225,6 +1250,27 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 		this._registerCommitCommand(provider, rootPath);
 
 		provider.setupHistoryProvider();
+
+		// Without this the editor has nothing to compare against: no gutter, minimap or overview ruler marks.
+		this._register(
+			this.quickDiffService.addQuickDiffProvider({
+				id: 'tauriGit',
+				label: provider.label,
+				rootUri,
+				kind: 'primary',
+				getOriginalResource: uri => provider.getOriginalResource(uri)
+			})
+		);
+		let head: string | undefined;
+		this._register(
+			autorun(reader => {
+				const revision = provider.historyProvider.read(reader)?.historyItemRef.read(reader)?.revision;
+				if (head !== undefined && revision !== head) {
+					originalProvider.invalidate();
+				}
+				head = revision ?? head;
+			})
+		);
 
 		// Register git file decoration provider (letter badges: M, D, A, U, R)
 		const gitDecoProvider = new TauriGitDecorationProvider();
