@@ -68,6 +68,7 @@ import { ctxIsMergeEditor } from '../../mergeEditor/common/mergeEditor.js';
 import { MultiDiffEditorInput } from '../../multiDiffEditor/browser/multiDiffEditorInput.js';
 import { MultiDiffEditorItem } from '../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import type { ISCMArtifactProvider } from '../common/artifact.js';
+import { toHistoryItemChanges } from '../common/gitHistoryPaths.js';
 import type {
 	ISCMHistoryItem,
 	ISCMHistoryItemChange,
@@ -673,20 +674,9 @@ class TauriGitHistoryProvider implements ISCMHistoryProvider {
 				return [];
 			}
 
-			return nameOutput
-				.trim()
-				.split('\n')
-				.filter(line => line.trim())
-				.map(line => {
-					const parts = line.split('\t');
-					const filePath = parts.length > 1 ? parts[parts.length - 1] : parts[0];
-					const fileUri = URI.joinPath(this._rootUri, filePath.trim());
-					return {
-						uri: fileUri,
-						originalUri: fileUri.with({ scheme: GIT_ORIGINAL_SCHEME, query: parentRef }),
-						modifiedUri: fileUri.with({ scheme: GIT_ORIGINAL_SCHEME, query: historyItemId })
-					} satisfies ISCMHistoryItemChange;
-				});
+			const cdup = (await invoke('git_run', { path: this._rootPath, args: ['rev-parse', '--show-cdup'] })) as string;
+
+			return toHistoryItemChanges(nameOutput, this._rootUri, cdup, GIT_ORIGINAL_SCHEME, parentRef, historyItemId);
 		} catch (err) {
 			this._logService.warn('[TauriGit] provideHistoryItemChanges failed', err);
 			return [];
