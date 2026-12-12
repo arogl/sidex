@@ -271,6 +271,8 @@ import './contrib/sash/browser/sash.contribution.js';
 
 // SCM
 import './contrib/scm/browser/scm.contribution.js';
+import './contrib/scm/browser/quickDiff.contribution.js';
+import './contrib/scm/browser/scm.service.contribution.js';
 import './contrib/scm/browser/git.contribution.js';
 
 // Remote Explorer

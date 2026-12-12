@@ -3,78 +3,70 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { getActiveElement, isActiveElement } from '@sidex/base/browser/dom.js';
+import { Codicon } from '@sidex/base/common/codicons.js';
+import { KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
 import { localize, localize2 } from '@sidex/base/nls.js';
+import { EditorContextKeys } from '@sidex/editor/common/editorContextKeys.js';
+import { ModesRegistry } from '@sidex/editor/common/languages/modesRegistry.js';
+import { InlineCompletionContextKeys } from '@sidex/editor/contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.js';
+import { Context as SuggestContext } from '@sidex/editor/contrib/suggest/browser/suggest.js';
+import { AccessibleViewRegistry } from '@sidex/platform/accessibility/browser/accessibleViewRegistry.js';
+import {
+	Action2 as _Action2,
+	registerAction2 as _registerAction2,
+	MenuId,
+	MenuRegistry
+} from '@sidex/platform/actions/common/actions.js';
+import { CommandsRegistry, ICommandService } from '@sidex/platform/commands/common/commands.js';
+import {
+	Extensions as ConfigurationExtensions,
+	ConfigurationScope,
+	IConfigurationRegistry
+} from '@sidex/platform/configuration/common/configurationRegistry.js';
+import { ContextKeyExpr, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
+import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
+import { IInstantiationService, ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { KeybindingsRegistry, KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
+import { IListService, WorkbenchList } from '@sidex/platform/list/browser/listService.js';
+import _product from '@sidex/platform/product/common/product.js';
 import { Registry } from '@sidex/platform/registry/common/platform.js';
+import { registerIcon } from '@sidex/platform/theme/common/iconRegistry.js';
+import { ResourceContextKey as _ResourceContextKey, RemoteNameContext } from '../../../common/contextkeys.js';
 import {
 	IWorkbenchContributionsRegistry,
 	registerWorkbenchContribution2,
 	Extensions as WorkbenchExtensions,
 	WorkbenchPhase
 } from '../../../common/contributions.js';
-import { QuickDiffWorkbenchController } from './quickDiffDecorator.js';
-import {
-	VIEWLET_ID,
-	ISCMService,
-	VIEW_PANE_ID,
-	ISCMProvider,
-	ISCMViewService,
-	REPOSITORIES_VIEW_PANE_ID,
-	HISTORY_VIEW_PANE_ID
-} from '../common/scm.js';
-import { KeyMod, KeyCode } from '@sidex/base/common/keyCodes.js';
-import {
-	MenuRegistry,
-	MenuId,
-	registerAction2 as _registerAction2,
-	Action2 as _Action2
-} from '@sidex/platform/actions/common/actions.js';
-import { SCMActiveResourceContextKeyController, SCMActiveRepositoryController } from './activity.js';
-import { LifecyclePhase } from '../../../services/lifecycle/common/lifecycle.js';
-import {
-	IConfigurationRegistry,
-	Extensions as ConfigurationExtensions,
-	ConfigurationScope
-} from '@sidex/platform/configuration/common/configurationRegistry.js';
-import { IContextKeyService, ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js';
-import { CommandsRegistry, ICommandService } from '@sidex/platform/commands/common/commands.js';
-import { KeybindingsRegistry, KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
-import { InstantiationType, registerSingleton } from '@sidex/platform/instantiation/common/extensions.js';
-import { SCMService } from '../common/scmService.js';
 import {
 	IViewContainersRegistry,
-	ViewContainerLocation,
+	IViewsRegistry,
 	Extensions as ViewContainerExtensions,
-	IViewsRegistry
+	ViewContainerLocation
 } from '../../../common/views.js';
-import { SCMViewPaneContainer } from './scmViewPaneContainer.js';
-import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
-import { ModesRegistry } from '@sidex/editor/common/languages/modesRegistry.js';
-import { Codicon } from '@sidex/base/common/codicons.js';
-import { registerIcon } from '@sidex/platform/theme/common/iconRegistry.js';
-import { ContextKeys, SCMViewPane } from './scmViewPane.js';
-import { RepositoryPicker, SCMViewService } from './scmViewService.js';
-import { SCMRepositoriesViewPane } from './scmRepositoriesViewPane.js';
-import { IInstantiationService, ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { Context as SuggestContext } from '@sidex/editor/contrib/suggest/browser/suggest.js';
-import { InlineCompletionContextKeys } from '@sidex/editor/contrib/inlineCompletions/browser/controller/inlineCompletionContextKeys.js';
-import { MANAGE_TRUST_COMMAND_ID, WorkspaceTrustContext } from '../../workspace/common/workspace.js';
-import { IQuickDiffService } from '../common/quickDiff.js';
-import { QuickDiffService } from '../common/quickDiffService.js';
-import { getActiveElement, isActiveElement } from '@sidex/base/browser/dom.js';
-import { SCMWorkingSetController } from './workingSet.js';
+import { LifecyclePhase } from '../../../services/lifecycle/common/lifecycle.js';
 import { IViewsService } from '../../../services/views/common/viewsService.js';
-import { IListService, WorkbenchList } from '@sidex/platform/list/browser/listService.js';
-import { isSCMRepository } from './util.js';
-import { SCMHistoryViewPane } from './scmHistoryViewPane.js';
-import { QuickDiffModelService, IQuickDiffModelService } from './quickDiffModel.js';
-import { QuickDiffEditorController } from './quickDiffWidget.js';
-import { EditorContributionInstantiation, registerEditorContribution } from '@sidex/editor/browser/editorExtensions.js';
-import { RemoteNameContext, ResourceContextKey as _ResourceContextKey } from '../../../common/contextkeys.js';
-import { AccessibleViewRegistry } from '@sidex/platform/accessibility/browser/accessibleViewRegistry.js';
+import { MANAGE_TRUST_COMMAND_ID, WorkspaceTrustContext } from '../../workspace/common/workspace.js';
+import {
+	HISTORY_VIEW_PANE_ID,
+	ISCMProvider,
+	ISCMService,
+	ISCMViewService,
+	REPOSITORIES_VIEW_PANE_ID,
+	VIEW_PANE_ID,
+	VIEWLET_ID
+} from '../common/scm.js';
+import { SCMActiveRepositoryController, SCMActiveResourceContextKeyController } from './activity.js';
 import { SCMAccessibilityHelp } from './scmAccessibilityHelp.js';
-import { EditorContextKeys } from '@sidex/editor/common/editorContextKeys.js';
+import { SCMHistoryViewPane } from './scmHistoryViewPane.js';
 import { SCMInputContextKeys } from './scmInput.js';
-import _product from '@sidex/platform/product/common/product.js';
+import { SCMRepositoriesViewPane } from './scmRepositoriesViewPane.js';
+import { ContextKeys, SCMViewPane } from './scmViewPane.js';
+import { SCMViewPaneContainer } from './scmViewPaneContainer.js';
+import { RepositoryPicker } from './scmViewService.js';
+import { isSCMRepository } from './util.js';
+import { SCMWorkingSetController } from './workingSet.js';
 
 ModesRegistry.registerLanguage({
 	id: 'scminput',
@@ -82,17 +74,6 @@ ModesRegistry.registerLanguage({
 	aliases: [], // hide from language selector
 	mimetypes: ['text/x-scm-input']
 });
-
-Registry.as<IWorkbenchContributionsRegistry>(WorkbenchExtensions.Workbench).registerWorkbenchContribution(
-	QuickDiffWorkbenchController,
-	LifecyclePhase.Restored
-);
-
-registerEditorContribution(
-	QuickDiffEditorController.ID,
-	QuickDiffEditorController,
-	EditorContributionInstantiation.AfterFirstRender
-);
 
 const sourceControlViewIcon = registerIcon(
 	'source-control-view-icon',
@@ -874,20 +855,5 @@ KeybindingsRegistry.registerCommandAndKeybindingRule({
 		}
 	}
 });
-
-MenuRegistry.appendMenuItem(MenuId.EditorLineNumberContext, {
-	title: localize('quickDiffDecoration', 'Diff Decorations'),
-	submenu: MenuId.SCMQuickDiffDecorations,
-	when: ContextKeyExpr.or(
-		ContextKeyExpr.equals('config.scm.diffDecorations', 'all'),
-		ContextKeyExpr.equals('config.scm.diffDecorations', 'gutter')
-	),
-	group: '9_quickDiffDecorations'
-});
-
-registerSingleton(ISCMService, SCMService, InstantiationType.Delayed);
-registerSingleton(ISCMViewService, SCMViewService, InstantiationType.Delayed);
-registerSingleton(IQuickDiffService, QuickDiffService, InstantiationType.Delayed);
-registerSingleton(IQuickDiffModelService, QuickDiffModelService, InstantiationType.Delayed);
 
 AccessibleViewRegistry.register(new SCMAccessibilityHelp());
