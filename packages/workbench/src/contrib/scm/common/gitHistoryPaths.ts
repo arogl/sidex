@@ -5,6 +5,12 @@
 import { URI } from '@sidex/base/common/uri.js';
 import type { ISCMHistoryItemChange } from './history.js';
 
+/** `git diff-tree` arguments for a commit's files. The first commit has no parent to compare with. */
+export function diffTreeArgs(historyItemId: string, parentRef: string | undefined): string[] {
+	const args = ['diff-tree', '--no-commit-id', '-r', '--name-status'];
+	return parentRef ? [...args, parentRef, historyItemId] : [...args, '--root', historyItemId];
+}
+
 /**
  * Maps `git diff-tree` output to history item changes. Its paths are relative to the
  * repository root, while the opened folder may be below it.
@@ -16,7 +22,7 @@ export function toHistoryItemChanges(
 	folderUri: URI,
 	cdup: string,
 	originalScheme: string,
-	parentRef: string,
+	parentRef: string | undefined,
 	historyItemId: string
 ): ISCMHistoryItemChange[] {
 	return diffTreeOutput
@@ -29,7 +35,7 @@ export function toHistoryItemChanges(
 			const revisionUri = URI.from({ scheme: originalScheme, path: `/${repoPath}` });
 			return {
 				uri: URI.joinPath(folderUri, cdup.trim(), repoPath),
-				originalUri: revisionUri.with({ query: parentRef }),
+				originalUri: parentRef ? revisionUri.with({ query: parentRef }) : undefined,
 				modifiedUri: revisionUri.with({ query: historyItemId })
 			};
 		});

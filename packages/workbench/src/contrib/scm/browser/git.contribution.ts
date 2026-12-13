@@ -70,7 +70,8 @@ import { MultiDiffEditorInput } from '../../multiDiffEditor/browser/multiDiffEdi
 import { MultiDiffEditorItem } from '../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import type { ISCMArtifactProvider } from '../common/artifact.js';
 import { planGitCommit } from '../common/gitCommitPlan.js';
-import { toHistoryItemChanges } from '../common/gitHistoryPaths.js';
+import { diffTreeArgs, toHistoryItemChanges } from '../common/gitHistoryPaths.js';
+import { gitRevisionSpec } from '../common/gitRevisionSpec.js';
 import type {
 	ISCMHistoryItem,
 	ISCMHistoryItemChange,
@@ -217,7 +218,6 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 
 	async readFile(resource: URI): Promise<Uint8Array> {
 		const filePath = resource.path.startsWith('/') ? resource.path.slice(1) : resource.path;
-		const gitRef = resource.query || 'HEAD';
 		if (!resource.query) {
 			this._read.set(resource, resource);
 		}
@@ -226,9 +226,7 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 			return new Uint8Array();
 		}
 		try {
-			// Without an explicit ref the path is relative to the opened folder, which may be
-			// below the repository root; `./` makes git resolve it from there.
-			const revFile = resource.query ? `${gitRef}:${filePath}` : `HEAD:./${filePath}`;
+			const revFile = gitRevisionSpec(resource.query, filePath);
 			const output = (await invoke('git_run', {
 				path: this._workspaceRoot,
 				args: ['show', revFile]
@@ -648,29 +646,15 @@ class TauriGitHistoryProvider implements ISCMHistoryProvider {
 		_token?: CancellationToken
 	): Promise<ISCMHistoryItemChange[] | undefined> {
 		try {
-			const parentRef = _historyItemParentId ?? `${historyItemId}~1`;
-
 			const invoke = await getTauriInvoke();
 			if (!invoke) {
 				return [];
 			}
 
-			let nameOutput: string;
-			try {
-				nameOutput = (await invoke('git_run', {
-					path: this._rootPath,
-					args: ['diff-tree', '--no-commit-id', '-r', '--name-status', parentRef, historyItemId]
-				})) as string;
-			} catch {
-				try {
-					nameOutput = (await invoke('git_run', {
-						path: this._rootPath,
-						args: ['diff-tree', '--no-commit-id', '-r', '--name-only', historyItemId]
-					})) as string;
-				} catch {
-					return [];
-				}
-			}
+			const nameOutput = (await invoke('git_run', {
+				path: this._rootPath,
+				args: diffTreeArgs(historyItemId, _historyItemParentId)
+			})) as string;
 
 			if (!nameOutput || !nameOutput.trim()) {
 				return [];
@@ -678,7 +662,14 @@ class TauriGitHistoryProvider implements ISCMHistoryProvider {
 
 			const cdup = (await invoke('git_run', { path: this._rootPath, args: ['rev-parse', '--show-cdup'] })) as string;
 
-			return toHistoryItemChanges(nameOutput, this._rootUri, cdup, GIT_ORIGINAL_SCHEME, parentRef, historyItemId);
+			return toHistoryItemChanges(
+				nameOutput,
+				this._rootUri,
+				cdup,
+				GIT_ORIGINAL_SCHEME,
+				_historyItemParentId,
+				historyItemId
+			);
 		} catch (err) {
 			this._logService.warn('[TauriGit] provideHistoryItemChanges failed', err);
 			return [];
@@ -1353,8 +1344,8 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 				// Ours and theirs must be present; base may legitimately be absent (both-added).
 				// Probed with `cat-file -e` (existence only) rather than reading the blobs.
 				try {
-					await invokeGit('git_run', { path: rootPath, args: ['cat-file', '-e', `:2:${relPath}`] });
-					await invokeGit('git_run', { path: rootPath, args: ['cat-file', '-e', `:3:${relPath}`] });
+					await invokeGit('git_run', { path: rootPath, args: ['cat-file', '-e', gitRevisionSpec(':2', relPath)] });
+					await invokeGit('git_run', { path: rootPath, args: ['cat-file', '-e', gitRevisionSpec(':3', relPath)] });
 				} catch (err) {
 					notificationService.error(
 						`Cannot open ${relPath} in the merge editor: ${err instanceof Error ? err.message : String(err)}`
