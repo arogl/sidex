@@ -69,6 +69,7 @@ import { MultiDiffEditorInput } from '../../multiDiffEditor/browser/multiDiffEdi
 import { MultiDiffEditorItem } from '../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import type { ISCMArtifactProvider } from '../common/artifact.js';
 import { diffTreeArgs, toHistoryItemChanges } from '../common/gitHistoryPaths.js';
+import { gitRevisionSpec } from '../common/gitRevisionSpec.js';
 import type {
 	ISCMHistoryItem,
 	ISCMHistoryItemChange,
@@ -215,7 +216,6 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 
 	async readFile(resource: URI): Promise<Uint8Array> {
 		const filePath = resource.path.startsWith('/') ? resource.path.slice(1) : resource.path;
-		const gitRef = resource.query || 'HEAD';
 		if (!resource.query) {
 			this._read.set(resource, resource);
 		}
@@ -224,9 +224,7 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 			return new Uint8Array();
 		}
 		try {
-			// Without an explicit ref the path is relative to the opened folder, which may be
-			// below the repository root; `./` makes git resolve it from there.
-			const revFile = resource.query ? `${gitRef}:${filePath}` : `HEAD:./${filePath}`;
+			const revFile = gitRevisionSpec(resource.query, filePath);
 			const output = (await invoke('git_run', {
 				path: this._workspaceRoot,
 				args: ['show', revFile]
@@ -1344,8 +1342,8 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 				// Ours and theirs must be present; base may legitimately be absent (both-added).
 				// Probed with `cat-file -e` (existence only) rather than reading the blobs.
 				try {
-					await invokeGit('git_run', { path: rootPath, args: ['cat-file', '-e', `:2:${relPath}`] });
-					await invokeGit('git_run', { path: rootPath, args: ['cat-file', '-e', `:3:${relPath}`] });
+					await invokeGit('git_run', { path: rootPath, args: ['cat-file', '-e', gitRevisionSpec(':2', relPath)] });
+					await invokeGit('git_run', { path: rootPath, args: ['cat-file', '-e', gitRevisionSpec(':3', relPath)] });
 				} catch (err) {
 					notificationService.error(
 						`Cannot open ${relPath} in the merge editor: ${err instanceof Error ? err.message : String(err)}`
