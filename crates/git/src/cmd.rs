@@ -28,17 +28,16 @@ pub(crate) fn run_git(repo_root: &Path, args: &[&str]) -> GitResult<String> {
         .map_err(GitError::Exec)?;
 
     if !output.status.success() {
-        // Some failures, such as `commit` with nothing staged, explain themselves on stdout.
+        // git splits the reason between the streams: a conflicting `pull` names the
+        // conflict on stdout, and `commit` with nothing staged writes only there.
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let message = if stderr.trim().is_empty() {
-            stdout.trim()
-        } else {
-            stderr.trim()
-        };
-        return Err(GitError::Command {
-            message: message.to_string(),
-        });
+        let message = [stderr.trim(), stdout.trim()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        return Err(GitError::Command { message });
     }
 
     String::from_utf8(output.stdout).map_err(GitError::Utf8)

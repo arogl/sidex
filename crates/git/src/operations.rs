@@ -1050,6 +1050,26 @@ mod tests {
     }
 
     #[test]
+    fn conflicting_merge_reports_the_conflict() {
+        let tmp = init_repo_with_commit();
+        let file = tmp.path().join("conflict.txt");
+        let change = |text: &str| {
+            fs::write(&file, text).unwrap();
+            run_git(tmp.path(), &["add", "conflict.txt"]).unwrap();
+            commit(tmp.path(), text).unwrap();
+        };
+        change("base");
+        run_git(tmp.path(), &["checkout", "-qb", "other"]).unwrap();
+        change("theirs");
+        run_git(tmp.path(), &["checkout", "-q", "-"]).unwrap();
+        change("ours");
+        let error = run_git(tmp.path(), &["merge", "other"])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("CONFLICT"), "{error}");
+    }
+
+    #[test]
     fn run_validated() {
         let tmp = init_repo_with_commit();
         let output = run(tmp.path(), &["status", "--porcelain"]).unwrap();
