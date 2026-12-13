@@ -1432,9 +1432,6 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 				const dialogService = accessor.get(IDialogService);
 				const notificationService = accessor.get(INotificationService);
 				const message = provider.inputBoxTextModel.getValue();
-				if (!message.trim()) {
-					return;
-				}
 				try {
 					const status = await invokeGit<TauriGitStatus>('git_status', { path: rootPath });
 					const merging = await invokeGit('git_run', {
@@ -1444,9 +1441,13 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 						() => true,
 						() => false
 					);
-					const plan = planGitCommit(status?.changes ?? [], merging);
+					const plan = planGitCommit(status?.changes ?? [], merging, message);
 					if (plan === 'noChanges') {
 						notificationService.info('There are no changes to commit.');
+						return;
+					}
+					if (plan === 'needsMessage') {
+						notificationService.info('Please enter a commit message.');
 						return;
 					}
 					if (plan === 'conflicts') {
