@@ -4,14 +4,12 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Event, PauseableEmitter } from '@sidex/base/common/event.js';
-import { Disposable, IDisposable } from '@sidex/base/common/lifecycle.js';
+import { Disposable, MutableDisposable } from '@sidex/base/common/lifecycle.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { ITextModel } from '@sidex/editor/common/model.js';
 import { IModelService } from '@sidex/editor/common/services/model.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IProgress, IProgressStep } from '@sidex/platform/progress/common/progress.js';
-import { NotebookEditorWidget } from '../../../notebook/browser/notebookEditorWidget.js';
-import { INotebookEditorService } from '../../../notebook/browser/services/notebookEditorService.js';
 import {
 	IAITextQuery,
 	IFileMatch,
@@ -19,29 +17,31 @@ import {
 	ITextQuery,
 	QueryType
 } from '../../../../services/search/common/search.js';
+import { NotebookEditorWidget } from '../../../notebook/browser/notebookEditorWidget.js';
+import { INotebookEditorService } from '../../../notebook/browser/services/notebookEditorService.js';
+import { AITextSearchHeadingImpl } from '../AISearch/aiSearchModel.js';
+
+import { RangeHighlightDecorations } from './rangeDecorations.js';
 import {
 	arrayContainsElementOrParent,
 	IChangeEvent,
-	ISearchTreeFileMatch,
-	ISearchTreeFolderMatch,
 	IPlainTextSearchHeading,
 	ISearchModel,
 	ISearchResult,
+	ISearchTreeFileMatch,
+	ISearchTreeFolderMatch,
+	ITextSearchHeading,
 	isSearchTreeFileMatch,
 	isSearchTreeFolderMatch,
 	isSearchTreeFolderMatchNoRoot,
 	isSearchTreeFolderMatchWithResource,
 	isSearchTreeMatch,
 	isTextSearchHeading,
-	ITextSearchHeading,
 	mergeSearchResultEvents,
 	RenderableMatch,
 	SEARCH_RESULT_PREFIX
 } from './searchTreeCommon.js';
-
-import { RangeHighlightDecorations } from './rangeDecorations.js';
 import { PlainTextSearchHeadingImpl } from './textSearchHeading.js';
-import { AITextSearchHeadingImpl } from '../AISearch/aiSearchModel.js';
 
 export class SearchResultImpl extends Disposable implements ISearchResult {
 	private _onChange = this._register(
@@ -50,8 +50,8 @@ export class SearchResultImpl extends Disposable implements ISearchResult {
 		})
 	);
 	readonly onChange: Event<IChangeEvent> = this._onChange.event;
-	private _onWillChangeModelListener: IDisposable | undefined;
-	private _onDidChangeModelListener: IDisposable | undefined;
+	private readonly _onWillChangeModelListener = this._register(new MutableDisposable());
+	private readonly _onDidChangeModelListener = this._register(new MutableDisposable());
 	private _plainTextSearchResult: PlainTextSearchHeadingImpl;
 	private _aiTextSearchResult: AITextSearchHeadingImpl;
 
@@ -193,16 +193,14 @@ export class SearchResultImpl extends Disposable implements ISearchResult {
 	}
 
 	private onDidAddNotebookEditorWidget(widget: NotebookEditorWidget): void {
-		this._onWillChangeModelListener?.dispose();
-		this._onWillChangeModelListener = (widget as any).onWillChangeModel((model: any) => {
+		this._onWillChangeModelListener.value = widget.onWillChangeModel(model => {
 			if (model) {
 				this.onNotebookEditorWidgetRemoved(widget, model?.uri);
 			}
 		});
 
-		this._onDidChangeModelListener?.dispose();
 		// listen to view model change as we are searching on both inputs and outputs
-		this._onDidChangeModelListener = (widget as any).onDidAttachViewModel(() => {
+		this._onDidChangeModelListener.value = widget.onDidAttachViewModel(() => {
 			if (widget.hasModel()) {
 				this.onNotebookEditorWidgetAdded(widget, widget.textModel.uri);
 			}
@@ -324,8 +322,6 @@ export class SearchResultImpl extends Disposable implements ISearchResult {
 	override async dispose(): Promise<void> {
 		this._aiTextSearchResult?.dispose();
 		this._plainTextSearchResult?.dispose();
-		this._onWillChangeModelListener?.dispose();
-		this._onDidChangeModelListener?.dispose();
 		super.dispose();
 	}
 }

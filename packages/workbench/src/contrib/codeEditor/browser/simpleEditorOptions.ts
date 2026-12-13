@@ -3,9 +3,26 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { IEditorOptions } from '@sidex/editor/common/config/editorOptions.js';
+import { IDisposable } from '@sidex/base/common/lifecycle.js';
+import { EditorExtensionsRegistry } from '@sidex/editor/browser/editorExtensions.js';
+import { ICodeEditorWidgetOptions } from '@sidex/editor/browser/widget/codeEditor/codeEditorWidget.js';
+import { IEditorOptions } from '@sidex/editor/common/config/editorOptions.js';
+import { ContextMenuController } from '@sidex/editor/contrib/contextmenu/browser/contextmenu.js';
+import { SnippetController2 } from '@sidex/editor/contrib/snippet/browser/snippetController2.js';
+import { SuggestController } from '@sidex/editor/contrib/suggest/browser/suggestController.js';
+import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import {
+	editorSelectionBackground,
+	inputBackground,
+	inputForeground,
+	selectionBackground
+} from '@sidex/platform/theme/common/colorRegistry.js';
+import { registerThemingParticipant } from '@sidex/platform/theme/common/themeService.js';
+import { TabCompletionController } from '../../snippets/browser/tabCompletion.js';
+import { MenuPreventer } from './menuPreventer.js';
+import { SelectionClipboardContributionID } from './selectionClipboard.js';
 
-export function getSimpleEditorOptions(_configurationService?: any): IEditorOptions {
+export function getSimpleEditorOptions(configurationService: IConfigurationService): IEditorOptions {
 	return {
 		wordWrap: 'on',
 		overviewRulerLanes: 0,
@@ -33,19 +50,70 @@ export function getSimpleEditorOptions(_configurationService?: any): IEditorOpti
 		guides: {
 			indentation: false
 		},
-		accessibilitySupport: 'off',
-		cursorWidth: 1,
-		padding: { top: 8, bottom: 8 }
+		wordSegmenterLocales: configurationService.getValue<string | string[]>('editor.wordSegmenterLocales'),
+		accessibilitySupport: configurationService.getValue<'auto' | 'off' | 'on'>('editor.accessibilitySupport'),
+		cursorBlinking: configurationService.getValue<'blink' | 'smooth' | 'phase' | 'expand' | 'solid'>(
+			'editor.cursorBlinking'
+		),
+		editContext: configurationService.getValue<boolean>('editor.editContext'),
+		defaultColorDecorators: 'never',
+		allowVariableLineHeights: false,
+		allowVariableFonts: false,
+		allowVariableFontsInAccessibilityMode: false
 	};
 }
 
-export function getSimpleCodeEditorWidgetOptions(): any {
+export function getSimpleCodeEditorWidgetOptions(): ICodeEditorWidgetOptions {
 	return {
 		isSimpleWidget: true,
-		contributions: []
+		contributions: EditorExtensionsRegistry.getSomeEditorContributions([
+			MenuPreventer.ID,
+			SelectionClipboardContributionID,
+			ContextMenuController.ID,
+			SuggestController.ID,
+			SnippetController2.ID,
+			TabCompletionController.ID
+		])
 	};
 }
 
-export function setupSimpleEditorSelectionStyling(_container: HTMLElement): any {
-	return { dispose() {} };
+/**
+ * Should be called to set the styling on editors that are appearing as just input boxes
+ * @param editorContainerSelector An element selector that will match the container of the editor
+ */
+export function setupSimpleEditorSelectionStyling(editorContainerSelector: string): IDisposable {
+	// Override styles in selections.ts
+	return registerThemingParticipant((theme, collector) => {
+		const selectionBackgroundColor = theme.getColor(selectionBackground);
+
+		if (selectionBackgroundColor) {
+			// Override inactive selection bg
+			const inputBackgroundColor = theme.getColor(inputBackground);
+			if (inputBackgroundColor) {
+				collector.addRule(
+					`${editorContainerSelector} .monaco-editor-background { background-color: ${inputBackgroundColor}; } `
+				);
+				collector.addRule(
+					`${editorContainerSelector} .monaco-editor .selected-text { background-color: ${inputBackgroundColor.transparent(0.4)}; }`
+				);
+			}
+
+			// Override selected fg
+			const inputForegroundColor = theme.getColor(inputForeground);
+			if (inputForegroundColor) {
+				collector.addRule(
+					`${editorContainerSelector} .monaco-editor .view-line span.inline-selected-text { color: ${inputForegroundColor}; }`
+				);
+			}
+
+			collector.addRule(
+				`${editorContainerSelector} .monaco-editor .focused .selected-text { background-color: ${selectionBackgroundColor}; }`
+			);
+		} else {
+			// Use editor selection color if theme has not set a selection background color
+			collector.addRule(
+				`${editorContainerSelector} .monaco-editor .focused .selected-text { background-color: ${theme.getColor(editorSelectionBackground)}; }`
+			);
+		}
+	});
 }

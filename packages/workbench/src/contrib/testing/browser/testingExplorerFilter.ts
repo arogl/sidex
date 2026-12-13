@@ -16,20 +16,21 @@ import { Action, IAction, IActionRunner, Separator } from '@sidex/base/common/ac
 import { Delayer } from '@sidex/base/common/async.js';
 import { Emitter } from '@sidex/base/common/event.js';
 import { Iterable } from '@sidex/base/common/iterator.js';
+import { ThemeIcon } from '@sidex/base/common/themables.js';
 import { localize } from '@sidex/base/nls.js';
 import { IContextMenuService } from '@sidex/platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
-import { ThemeIcon } from '@sidex/base/common/themables.js';
 import {
 	ContextScopedSuggestEnabledInputWithHistory,
-	SuggestEnabledInputWithHistory
+	SuggestEnabledInputWithHistory,
+	SuggestResultsProvider
 } from '../../codeEditor/browser/suggestEnabledInput/suggestEnabledInput.js';
-import { testingFilterIcon } from './icons.js';
 import { StoredValue } from '../common/storedValue.js';
 import { ITestExplorerFilterState, TestFilterTerm } from '../common/testExplorerFilterState.js';
 import { ITestService } from '../common/testService.js';
 import { denamespaceTestTag } from '../common/testTypes.js';
+import { testingFilterIcon } from './icons.js';
 
 const testFilterDescriptions: { [K in TestFilterTerm]: string } = {
 	[TestFilterTerm.Failed]: localize('testing.filters.showOnlyFailed', 'Show Only Failed Tests'),
@@ -109,7 +110,7 @@ export class TestingExplorerFilter extends BaseActionViewItem {
 								};
 							})
 						].filter(r => !this.state.text.value.includes(r.label))
-				} as any,
+				} satisfies SuggestResultsProvider,
 				resourceHandle: 'testing:filter',
 				suggestOptions: {
 					value: this.state.text.value,
@@ -142,7 +143,7 @@ export class TestingExplorerFilter extends BaseActionViewItem {
 		this._register(
 			input.onInputDidChange(() =>
 				updateDelayer.trigger(() => {
-					input.addToHistory(input.getValue());
+					input.addToHistory();
 					this.state.setText(input.getValue());
 				})
 			)
@@ -189,7 +190,7 @@ export class TestingExplorerFilter extends BaseActionViewItem {
 	 * Persists changes to the input history.
 	 */
 	public saveState() {
-		this.history.store({ lastValue: this.input.getValue(), values: (this.input as any).getHistory() });
+		this.history.store({ lastValue: this.input.getValue(), values: this.input.getHistory() });
 	}
 
 	/**
