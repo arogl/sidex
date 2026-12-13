@@ -68,7 +68,7 @@ import { ctxIsMergeEditor } from '../../mergeEditor/common/mergeEditor.js';
 import { MultiDiffEditorInput } from '../../multiDiffEditor/browser/multiDiffEditorInput.js';
 import { MultiDiffEditorItem } from '../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import type { ISCMArtifactProvider } from '../common/artifact.js';
-import { toHistoryItemChanges } from '../common/gitHistoryPaths.js';
+import { diffTreeArgs, toHistoryItemChanges } from '../common/gitHistoryPaths.js';
 import { gitRevisionSpec } from '../common/gitRevisionSpec.js';
 import type {
 	ISCMHistoryItem,
@@ -644,29 +644,15 @@ class TauriGitHistoryProvider implements ISCMHistoryProvider {
 		_token?: CancellationToken
 	): Promise<ISCMHistoryItemChange[] | undefined> {
 		try {
-			const parentRef = _historyItemParentId ?? `${historyItemId}~1`;
-
 			const invoke = await getTauriInvoke();
 			if (!invoke) {
 				return [];
 			}
 
-			let nameOutput: string;
-			try {
-				nameOutput = (await invoke('git_run', {
-					path: this._rootPath,
-					args: ['diff-tree', '--no-commit-id', '-r', '--name-status', parentRef, historyItemId]
-				})) as string;
-			} catch {
-				try {
-					nameOutput = (await invoke('git_run', {
-						path: this._rootPath,
-						args: ['diff-tree', '--no-commit-id', '-r', '--name-only', historyItemId]
-					})) as string;
-				} catch {
-					return [];
-				}
-			}
+			const nameOutput = (await invoke('git_run', {
+				path: this._rootPath,
+				args: diffTreeArgs(historyItemId, _historyItemParentId)
+			})) as string;
 
 			if (!nameOutput || !nameOutput.trim()) {
 				return [];
@@ -674,7 +660,14 @@ class TauriGitHistoryProvider implements ISCMHistoryProvider {
 
 			const cdup = (await invoke('git_run', { path: this._rootPath, args: ['rev-parse', '--show-cdup'] })) as string;
 
-			return toHistoryItemChanges(nameOutput, this._rootUri, cdup, GIT_ORIGINAL_SCHEME, parentRef, historyItemId);
+			return toHistoryItemChanges(
+				nameOutput,
+				this._rootUri,
+				cdup,
+				GIT_ORIGINAL_SCHEME,
+				_historyItemParentId,
+				historyItemId
+			);
 		} catch (err) {
 			this._logService.warn('[TauriGit] provideHistoryItemChanges failed', err);
 			return [];
