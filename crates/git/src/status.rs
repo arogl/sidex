@@ -34,7 +34,18 @@ pub struct StatusEntry {
 
 /// Run `git status --porcelain=v2` and parse the output.
 pub fn get_status(repo_root: &Path) -> GitResult<Vec<StatusEntry>> {
-    let output = run_git(repo_root, &["status", "--porcelain=v2", "-uall"])?;
+    // Without `core.quotePath=false`, non-ASCII names come out quoted and escaped.
+    // `-z` would too, but it makes paths relative to the repository root.
+    let output = run_git(
+        repo_root,
+        &[
+            "-c",
+            "core.quotePath=false",
+            "status",
+            "--porcelain=v2",
+            "-uall",
+        ],
+    )?;
     let mut entries = Vec::new();
 
     for line in output.lines() {
@@ -200,6 +211,17 @@ mod tests {
         assert!(entries
             .iter()
             .any(|e| e.path == "new.txt" && e.status == FileStatus::Untracked));
+    }
+
+    #[test]
+    fn non_ascii_names_in_a_subfolder_are_not_quoted() {
+        let tmp = init_repo();
+        let folder = tmp.path().join("sub");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("café.txt"), "a").unwrap();
+
+        let entries = get_status(&folder).unwrap();
+        assert!(entries.iter().any(|e| e.path == "café.txt"), "{entries:?}");
     }
 
     #[test]
