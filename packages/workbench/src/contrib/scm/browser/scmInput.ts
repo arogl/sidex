@@ -4,107 +4,107 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/scm.css';
-import { Event, Emitter } from '@sidex/base/common/event.js';
-import { Disposable, DisposableStore, MutableDisposable } from '@sidex/base/common/lifecycle.js';
-import { append, $, Dimension, trackFocus } from '@sidex/base/browser/dom.js';
-import {
-	InputValidationType,
-	ISCMInput,
-	IInputValidation,
-	ISCMViewService,
-	SCMInputChangeReason,
-	ISCMInputValueProviderContext
-} from '../common/scm.js';
-import {
-	IInstantiationService,
-	ServicesAccessor as _ServicesAccessor
-} from '@sidex/platform/instantiation/common/instantiation.js';
-import {
-	IContextViewService,
-	IContextMenuService,
-	IOpenContextView
-} from '@sidex/platform/contextview/browser/contextView.js';
-import {
-	IContextKeyService,
-	IContextKey,
-	ContextKeyExpr as _ContextKeyExpr,
-	RawContextKey
-} from '@sidex/platform/contextkey/common/contextkey.js';
-import { ICommandService } from '@sidex/platform/commands/common/commands.js';
-import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
-import {
-	MenuItemAction,
-	IMenuService,
-	registerAction2 as _registerAction2,
-	MenuId,
-	Action2 as _Action2
-} from '@sidex/platform/actions/common/actions.js';
-import { IAction, ActionRunner, Action } from '@sidex/base/common/actions.js';
+import { $, append, Dimension, trackFocus } from '@sidex/base/browser/dom.js';
+import { DEFAULT_FONT_FAMILY } from '@sidex/base/browser/fonts.js';
 import { ActionBar } from '@sidex/base/browser/ui/actionbar/actionbar.js';
-import { IConfigurationService, ConfigurationTarget } from '@sidex/platform/configuration/common/configuration.js';
+import { AnchorAlignment } from '@sidex/base/browser/ui/contextview/contextview.js';
+import { Action, ActionRunner, IAction } from '@sidex/base/common/actions.js';
 import { ThrottledDelayer } from '@sidex/base/common/async.js';
+import { CancellationTokenSource } from '@sidex/base/common/cancellation.js';
+import { Codicon } from '@sidex/base/common/codicons.js';
+import { Emitter, Event } from '@sidex/base/common/event.js';
+import { KeyCode } from '@sidex/base/common/keyCodes.js';
+import { Disposable, DisposableStore, MutableDisposable } from '@sidex/base/common/lifecycle.js';
+import { clamp } from '@sidex/base/common/numbers.js';
+import { autorun, runOnChange } from '@sidex/base/common/observable.js';
+import * as platform from '@sidex/base/common/platform.js';
+import { format } from '@sidex/base/common/strings.js';
+import { ThemeIcon } from '@sidex/base/common/themables.js';
 import { localize } from '@sidex/base/nls.js';
-import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
+import { IEditorConstructionOptions } from '@sidex/editor/browser/config/editorConfiguration.js';
+import { EditorExtensionsRegistry } from '@sidex/editor/browser/editorExtensions.js';
 import {
 	CodeEditorWidget,
 	ICodeEditorWidgetOptions
 } from '@sidex/editor/browser/widget/codeEditor/codeEditorWidget.js';
-import { IEditorConstructionOptions } from '@sidex/editor/browser/config/editorConfiguration.js';
-import {
-	getSimpleEditorOptions,
-	setupSimpleEditorSelectionStyling
-} from '../../codeEditor/browser/simpleEditorOptions.js';
-import { IModelService } from '@sidex/editor/common/services/model.js';
-import { EditorExtensionsRegistry } from '@sidex/editor/browser/editorExtensions.js';
-import { MenuPreventer } from '../../codeEditor/browser/menuPreventer.js';
-import { SelectionClipboardContributionID } from '../../codeEditor/browser/selectionClipboard.js';
-import { ContextMenuController } from '@sidex/editor/contrib/contextmenu/browser/contextmenu.js';
-import * as platform from '@sidex/base/common/platform.js';
-import { format } from '@sidex/base/common/strings.js';
-import { SuggestController } from '@sidex/editor/contrib/suggest/browser/suggestController.js';
-import { SnippetController2 } from '@sidex/editor/contrib/snippet/browser/snippetController2.js';
-import { ServiceCollection } from '@sidex/platform/instantiation/common/serviceCollection.js';
-import { ColorDetector } from '@sidex/editor/contrib/colorPicker/browser/colorDetector.js';
-import { LinkDetector } from '@sidex/editor/contrib/links/browser/links.js';
-import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
-import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
-import { KeyCode } from '@sidex/base/common/keyCodes.js';
-import { DEFAULT_FONT_FAMILY } from '@sidex/base/browser/fonts.js';
-import { Codicon } from '@sidex/base/common/codicons.js';
-import { ThemeIcon } from '@sidex/base/common/themables.js';
-import { AnchorAlignment } from '@sidex/base/browser/ui/contextview/contextview.js';
+import { EditorOption, EditorOptions, IEditorOptions } from '@sidex/editor/common/config/editorOptions.js';
+import { EditOperation } from '@sidex/editor/common/core/editOperation.js';
 import { Selection } from '@sidex/editor/common/core/selection.js';
+import { ITextModel } from '@sidex/editor/common/model.js';
+import { IModelService } from '@sidex/editor/common/services/model.js';
+import { CodeActionController } from '@sidex/editor/contrib/codeAction/browser/codeActionController.js';
+import { ColorDetector } from '@sidex/editor/contrib/colorPicker/browser/colorDetector.js';
+import { ContextMenuController } from '@sidex/editor/contrib/contextmenu/browser/contextmenu.js';
+import { DragAndDropController } from '@sidex/editor/contrib/dnd/browser/dnd.js';
+import { CopyPasteController } from '@sidex/editor/contrib/dropOrPasteInto/browser/copyPasteController.js';
+import { DropIntoEditorController } from '@sidex/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.js';
+import { FormatOnType } from '@sidex/editor/contrib/format/browser/formatActions.js';
+import { ContentHoverController } from '@sidex/editor/contrib/hover/browser/contentHoverController.js';
+import { GlyphHoverController } from '@sidex/editor/contrib/hover/browser/glyphHoverController.js';
+import { InlineCompletionsController } from '@sidex/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js';
+import { LinkDetector } from '@sidex/editor/contrib/links/browser/links.js';
+import { MessageController } from '@sidex/editor/contrib/message/browser/messageController.js';
+import { PlaceholderTextContribution } from '@sidex/editor/contrib/placeholderText/browser/placeholderTextContribution.js';
+import { SnippetController2 } from '@sidex/editor/contrib/snippet/browser/snippetController2.js';
+import { SuggestController } from '@sidex/editor/contrib/suggest/browser/suggestController.js';
+import { IAccessibilityService } from '@sidex/platform/accessibility/common/accessibility.js';
+import { DropdownWithPrimaryActionViewItem } from '@sidex/platform/actions/browser/dropdownWithPrimaryActionViewItem.js';
 import {
 	createActionViewItem,
 	getFlatActionBarActions
 } from '@sidex/platform/actions/browser/menuEntryActionViewItem.js';
-import { IMarkdownRendererService, openLinkFromMarkdown } from '@sidex/platform/markdown/browser/markdownRenderer.js';
-import { DragAndDropController } from '@sidex/editor/contrib/dnd/browser/dnd.js';
-import { CopyPasteController } from '@sidex/editor/contrib/dropOrPasteInto/browser/copyPasteController.js';
-import { DropIntoEditorController } from '@sidex/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.js';
-import { MessageController } from '@sidex/editor/contrib/message/browser/messageController.js';
-import { InlineCompletionsController } from '@sidex/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js';
-import { CodeActionController } from '@sidex/editor/contrib/codeAction/browser/codeActionController.js';
-import { FormatOnType } from '@sidex/editor/contrib/format/browser/formatActions.js';
-import { EditorOption, EditorOptions, IEditorOptions } from '@sidex/editor/common/config/editorOptions.js';
-import { EditOperation } from '@sidex/editor/common/core/editOperation.js';
 import {
 	HiddenItemStrategy,
 	IMenuWorkbenchToolBarOptions,
 	WorkbenchToolBar
 } from '@sidex/platform/actions/browser/toolbar.js';
-import { CancellationTokenSource } from '@sidex/base/common/cancellation.js';
-import { DropdownWithPrimaryActionViewItem } from '@sidex/platform/actions/browser/dropdownWithPrimaryActionViewItem.js';
-import { clamp } from '@sidex/base/common/numbers.js';
-import { ContentHoverController } from '@sidex/editor/contrib/hover/browser/contentHoverController.js';
-import { GlyphHoverController } from '@sidex/editor/contrib/hover/browser/glyphHoverController.js';
-import { ITextModel } from '@sidex/editor/common/model.js';
-import { autorun, runOnChange } from '@sidex/base/common/observable.js';
-import { PlaceholderTextContribution } from '@sidex/editor/contrib/placeholderText/browser/placeholderTextContribution.js';
+import {
+	Action2 as _Action2,
+	registerAction2 as _registerAction2,
+	IMenuService,
+	MenuId,
+	MenuItemAction
+} from '@sidex/platform/actions/common/actions.js';
+import { ICommandService } from '@sidex/platform/commands/common/commands.js';
+import { ConfigurationTarget, IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import {
+	ContextKeyExpr as _ContextKeyExpr,
+	IContextKey,
+	IContextKeyService,
+	RawContextKey
+} from '@sidex/platform/contextkey/common/contextkey.js';
+import {
+	IContextMenuService,
+	IContextViewService,
+	IOpenContextView
+} from '@sidex/platform/contextview/browser/contextView.js';
+import {
+	ServicesAccessor as _ServicesAccessor,
+	IInstantiationService
+} from '@sidex/platform/instantiation/common/instantiation.js';
+import { ServiceCollection } from '@sidex/platform/instantiation/common/serviceCollection.js';
+import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
+import { IMarkdownRendererService, openLinkFromMarkdown } from '@sidex/platform/markdown/browser/markdownRenderer.js';
 import { observableConfigValue } from '@sidex/platform/observable/common/platformObservableUtils.js';
+import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
+import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
+import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
 import { AccessibilityVerbositySettingId } from '../../accessibility/browser/accessibilityConfiguration.js';
-import { IAccessibilityService } from '@sidex/platform/accessibility/common/accessibility.js';
 import { AccessibilityCommandId } from '../../accessibility/common/accessibilityCommands.js';
+import { MenuPreventer } from '../../codeEditor/browser/menuPreventer.js';
+import { SelectionClipboardContributionID } from '../../codeEditor/browser/selectionClipboard.js';
+import {
+	getSimpleEditorOptions,
+	setupSimpleEditorSelectionStyling
+} from '../../codeEditor/browser/simpleEditorOptions.js';
+import {
+	IInputValidation,
+	InputValidationType,
+	ISCMInput,
+	ISCMInputValueProviderContext,
+	ISCMViewService,
+	SCMInputChangeReason
+} from '../common/scm.js';
 
 export const SCMInputContextKeys = {
 	SCMInputHasValidationMessage: new RawContextKey<boolean>('scmInputHasValidationMessage', false)
@@ -1001,6 +1001,7 @@ export class SCMInputWidget {
 		this.input = undefined;
 		this.repositoryDisposables.dispose();
 		this.clearValidation();
+		clearTimeout(this._validationTimer);
 		this.disposables.dispose();
 	}
 }
