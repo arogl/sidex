@@ -654,7 +654,7 @@ class TauriGitHistoryProvider implements ISCMHistoryProvider {
 				args: diffTreeArgs(historyItemId, _historyItemParentId)
 			})) as string;
 
-			if (!nameOutput || !nameOutput.trim()) {
+			if (!nameOutput) {
 				return [];
 			}
 

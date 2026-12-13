@@ -5,9 +5,12 @@
 import { URI } from '@sidex/base/common/uri.js';
 import type { ISCMHistoryItemChange } from './history.js';
 
-/** `git diff-tree` arguments for a commit's files. The first commit has no parent to compare with. */
+/**
+ * `git diff-tree` arguments for a commit's files. `-z` keeps non-ASCII names unquoted.
+ * The first commit has no parent to compare with.
+ */
 export function diffTreeArgs(historyItemId: string, parentRef: string | undefined): string[] {
-	const args = ['diff-tree', '--no-commit-id', '-r', '--name-status'];
+	const args = ['diff-tree', '--no-commit-id', '-r', '--name-status', '-z'];
 	return parentRef ? [...args, parentRef, historyItemId] : [...args, '--root', historyItemId];
 }
 
@@ -25,12 +28,11 @@ export function toHistoryItemChanges(
 	parentRef: string | undefined,
 	historyItemId: string
 ): ISCMHistoryItemChange[] {
+	// With `-z` the output is `status NUL path NUL` for each file.
 	return diffTreeOutput
-		.split('\n')
-		.filter(line => line.trim())
-		.map(line => {
-			const parts = line.split('\t');
-			const repoPath = parts[parts.length - 1].trim();
+		.split('\0')
+		.filter((_field, index) => index % 2 === 1)
+		.map(repoPath => {
 			// `<ref>:<path>` is resolved from the repository root, so these keep the git path.
 			const revisionUri = URI.from({ scheme: originalScheme, path: `/${repoPath}` });
 			return {
