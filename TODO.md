@@ -1,3 +1,7 @@
+# Documentation
+
+- [ ] Remove the links to `Sidenai/sidex` and the Discord server from the Markdown files, keeping only what attributes the original project. Seen in `README.md` and `CONTRIBUTING.md` (clone commands, issue links, Discord invite and the README's note about it). `CLAUDE.md` names upstream in its working rules and has no link to follow
+
 # Chat and MCP feature list
 
 Goal: Copilot Chat and MCP work in SideX the way they do in VS Code. SideX-native actors drive the existing
