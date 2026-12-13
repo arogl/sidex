@@ -48,6 +48,7 @@ import {
 	FileType,
 	IFileService
 } from '@sidex/platform/files/common/files.js';
+import type { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { ILogService } from '@sidex/platform/log/common/log.js';
 import { INotificationService } from '@sidex/platform/notification/common/notification.js';
@@ -1427,54 +1428,84 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 	}
 
 	private _registerCommitCommand(provider: TauriGitSCMProvider, rootPath: string): void {
-		this._register(
-			CommandsRegistry.registerCommand('git.commit', async accessor => {
-				const dialogService = accessor.get(IDialogService);
-				const notificationService = accessor.get(INotificationService);
-				const message = provider.inputBoxTextModel.getValue();
-				try {
-					const status = await invokeGit<TauriGitStatus>('git_status', { path: rootPath });
-					const merging = await invokeGit('git_run', {
-						path: rootPath,
-						args: ['rev-parse', '-q', '--verify', 'MERGE_HEAD']
-					}).then(
-						() => true,
-						() => false
-					);
-					const plan = planGitCommit(status?.changes ?? [], merging, message);
-					if (plan === 'noChanges') {
-						notificationService.info('There are no changes to commit.');
-						return;
-					}
-					if (plan === 'needsMessage') {
-						notificationService.info('Please enter a commit message.');
-						return;
-					}
-					if (plan === 'conflicts') {
-						notificationService.error('Resolve the merge conflicts and stage the files before committing.');
-						return;
-					}
-					if (plan === 'confirmStageAll') {
-						const { confirmed } = await dialogService.confirm({
-							message: 'There are no staged changes to commit.',
-							detail: 'Would you like to stage all your changes, including new files, and commit them?',
-							primaryButton: 'Yes'
-						});
-						if (!confirmed) {
-							return;
-						}
-						// `add -A` covers the whole repository, also from a subfolder.
-						await invokeGit('git_run', { path: rootPath, args: ['add', '-A'] });
-					}
-					const hash = await invokeGit<string>('git_commit', { path: rootPath, message });
-					this.logService.info(`[TauriGit] Committed: ${hash}`);
-					provider.inputBoxTextModel.setValue('');
-				} catch (err) {
-					this.logService.error('[TauriGit] commit failed', err);
-					notificationService.error(err instanceof Error ? err.message : String(err));
+		// Commits the input box message. Resolves to true only when a commit was made.
+		const commit = async (accessor: ServicesAccessor, stageAll: boolean): Promise<boolean> => {
+			const dialogService = accessor.get(IDialogService);
+			const notificationService = accessor.get(INotificationService);
+			const message = provider.inputBoxTextModel.getValue();
+			let committed = false;
+			try {
+				const status = await invokeGit<TauriGitStatus>('git_status', { path: rootPath });
+				const merging = await invokeGit('git_run', {
+					path: rootPath,
+					args: ['rev-parse', '-q', '--verify', 'MERGE_HEAD']
+				}).then(
+					() => true,
+					() => false
+				);
+				const plan = planGitCommit(status?.changes ?? [], merging, message);
+				if (plan === 'noChanges') {
+					notificationService.info('There are no changes to commit.');
+					return false;
 				}
-				await provider.refresh();
-			})
+				if (plan === 'needsMessage') {
+					notificationService.info('Please enter a commit message.');
+					return false;
+				}
+				if (plan === 'conflicts') {
+					notificationService.error('Resolve the merge conflicts and stage the files before committing.');
+					return false;
+				}
+				if (plan === 'confirmStageAll' && !stageAll) {
+					const { confirmed } = await dialogService.confirm({
+						message: 'There are no staged changes to commit.',
+						detail: 'Would you like to stage all your changes, including new files, and commit them?',
+						primaryButton: 'Yes'
+					});
+					if (!confirmed) {
+						return false;
+					}
+				}
+				if (stageAll || plan === 'confirmStageAll') {
+					// `add -A` covers the whole repository, also from a subfolder.
+					await invokeGit('git_run', { path: rootPath, args: ['add', '-A'] });
+				}
+				const hash = await invokeGit<string>('git_commit', { path: rootPath, message });
+				this.logService.info(`[TauriGit] Committed: ${hash}`);
+				provider.inputBoxTextModel.setValue('');
+				committed = true;
+			} catch (err) {
+				this.logService.error('[TauriGit] commit failed', err);
+				notificationService.error(err instanceof Error ? err.message : String(err));
+			}
+			await provider.refresh();
+			return committed;
+		};
+
+		const commitThen = async (accessor: ServicesAccessor, steps: ('git_pull' | 'git_push')[]): Promise<void> => {
+			const notificationService = accessor.get(INotificationService);
+			if (!(await commit(accessor, false))) {
+				return;
+			}
+			try {
+				for (const step of steps) {
+					await invokeGit(step, { path: rootPath });
+				}
+			} catch (err) {
+				this.logService.error('[TauriGit] push or pull after commit failed', err);
+				const reason = err instanceof Error ? err.message : String(err);
+				notificationService.error(`The changes were committed, but not pushed: ${reason}`);
+			}
+			await provider.refresh();
+		};
+
+		this._register(CommandsRegistry.registerCommand('git.commit', accessor => commit(accessor, false)));
+		this._register(CommandsRegistry.registerCommand('git.commitAll', accessor => commit(accessor, true)));
+		this._register(
+			CommandsRegistry.registerCommand('git.commitAndPush', accessor => commitThen(accessor, ['git_push']))
+		);
+		this._register(
+			CommandsRegistry.registerCommand('git.commitAndSync', accessor => commitThen(accessor, ['git_pull', 'git_push']))
 		);
 
 		this._register(
@@ -2045,70 +2076,6 @@ CommandsRegistry.registerCommand('git.stashPopLatest', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] stash pop latest failed:', err);
-	}
-});
-
-CommandsRegistry.registerCommand('git.commitAndPush', async () => {
-	const path = getWorkspacePath();
-	if (!path) {
-		return;
-	}
-	try {
-		const invoke = await getTauriInvoke();
-		if (invoke) {
-			const message = (window as any).__sidex_scmInputValue?.() || '';
-			if (!message.trim()) {
-				return;
-			}
-			await invoke('git_run', { path, args: ['commit', '-m', message] });
-			await invokeGit<string>('git_push', { path });
-			console.log('[TauriGit] commit & push complete');
-		}
-	} catch (err) {
-		console.error('[TauriGit] commit & push failed:', err);
-	}
-});
-
-CommandsRegistry.registerCommand('git.commitAndSync', async () => {
-	const path = getWorkspacePath();
-	if (!path) {
-		return;
-	}
-	try {
-		const invoke = await getTauriInvoke();
-		if (invoke) {
-			const message = (window as any).__sidex_scmInputValue?.() || '';
-			if (!message.trim()) {
-				return;
-			}
-			await invoke('git_run', { path, args: ['commit', '-m', message] });
-			await invokeGit<string>('git_pull', { path });
-			await invokeGit<string>('git_push', { path });
-			console.log('[TauriGit] commit & sync complete');
-		}
-	} catch (err) {
-		console.error('[TauriGit] commit & sync failed:', err);
-	}
-});
-
-CommandsRegistry.registerCommand('git.commitAll', async () => {
-	const path = getWorkspacePath();
-	if (!path) {
-		return;
-	}
-	try {
-		const invoke = await getTauriInvoke();
-		if (invoke) {
-			await invoke('git_run', { path, args: ['add', '.'] });
-			const message = (window as any).__sidex_scmInputValue?.() || '';
-			if (!message.trim()) {
-				return;
-			}
-			await invoke('git_run', { path, args: ['commit', '-m', message] });
-			console.log('[TauriGit] commit all complete');
-		}
-	} catch (err) {
-		console.error('[TauriGit] commit all failed:', err);
 	}
 });
 
