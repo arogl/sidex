@@ -12,6 +12,10 @@ Legend:
 - `[~]` merged, not yet confirmed in the app
 - `[x]` confirmed in the app
 
+## Documentation
+
+- [ ] Remove the links to `Sidenai/sidex` and the Discord server from the Markdown files, keeping only what attributes the original project. Seen in `README.md` and `CONTRIBUTING.md` (clone commands, issue links, Discord invite and the README's note about it). `CLAUDE.md` names upstream in its working rules and has no link to follow
+
 ## Copilot participant
 
 - [x] Real extension host runs Copilot Chat, with real `file:` storage folders
