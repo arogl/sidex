@@ -143,6 +143,12 @@ async function invokeGit<T>(cmd: string, args?: Record<string, unknown>): Promis
 	return invoke(cmd, args) as Promise<T>;
 }
 
+/** Tells the user why a git command they ran failed. */
+function reportGitError(notificationService: INotificationService, action: string, err: unknown): void {
+	const reason = err instanceof Error ? err.message : String(err);
+	notificationService.error(`Git ${action} failed: ${reason}`);
+}
+
 // ─── Git Original File System Provider ──────────────────────────────────────
 
 const GIT_ORIGINAL_SCHEME = 'git-original';
@@ -1528,12 +1534,14 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 		);
 
 		this._register(
-			CommandsRegistry.registerCommand('git.stageAll', async () => {
+			CommandsRegistry.registerCommand('git.stageAll', async accessor => {
+				const notificationService = accessor.get(INotificationService);
 				try {
 					await invokeGit('git_add', { path: rootPath, files: ['.'] });
 					await provider.refresh();
 				} catch (err) {
 					this.logService.error('[TauriGit] stage all failed', err);
+					reportGitError(notificationService, 'stage', err);
 				}
 			})
 		);
@@ -1545,7 +1553,8 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 		);
 
 		this._register(
-			CommandsRegistry.registerCommand('git.discardAll', async () => {
+			CommandsRegistry.registerCommand('git.discardAll', async accessor => {
+				const notificationService = accessor.get(INotificationService);
 				try {
 					const invoke = await getTauriInvoke();
 					if (invoke) {
@@ -1561,6 +1570,7 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 					await provider.refresh();
 				} catch (err) {
 					this.logService.error('[TauriGit] discard all failed', err);
+					reportGitError(notificationService, 'discard', err);
 				}
 			})
 		);
@@ -1598,7 +1608,8 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 		);
 
 		this._register(
-			CommandsRegistry.registerCommand('git.stageFile', async (_accessor, ...args: any[]) => {
+			CommandsRegistry.registerCommand('git.stageFile', async (accessor, ...args: any[]) => {
+				const notificationService = accessor.get(INotificationService);
 				try {
 					const resource = args[0];
 					const uri = resource?.sourceUri ?? resource;
@@ -1608,12 +1619,14 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 					}
 				} catch (err) {
 					console.error('[TauriGit] stage file failed', err);
+					reportGitError(notificationService, 'stage', err);
 				}
 			})
 		);
 
 		this._register(
-			CommandsRegistry.registerCommand('git.discardFile', async (_accessor, ...args: any[]) => {
+			CommandsRegistry.registerCommand('git.discardFile', async (accessor, ...args: any[]) => {
+				const notificationService = accessor.get(INotificationService);
 				try {
 					const resource = args[0];
 					const uri: URI | undefined = resource?.sourceUri ?? resource;
@@ -1645,6 +1658,7 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 					await provider.refresh();
 				} catch (err) {
 					console.error('[TauriGit] discard file failed', err);
+					reportGitError(notificationService, 'discard', err);
 				}
 			})
 		);
@@ -1673,7 +1687,8 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 		);
 
 		this._register(
-			CommandsRegistry.registerCommand('git.unstageFile', async (_accessor, ...args: any[]) => {
+			CommandsRegistry.registerCommand('git.unstageFile', async (accessor, ...args: any[]) => {
+				const notificationService = accessor.get(INotificationService);
 				try {
 					const resource = args[0];
 					const uri = resource?.sourceUri ?? resource;
@@ -1683,17 +1698,20 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 					}
 				} catch (err) {
 					console.error('[TauriGit] unstage file failed', err);
+					reportGitError(notificationService, 'unstage', err);
 				}
 			})
 		);
 
 		this._register(
-			CommandsRegistry.registerCommand('git.unstageAll', async () => {
+			CommandsRegistry.registerCommand('git.unstageAll', async accessor => {
+				const notificationService = accessor.get(INotificationService);
 				try {
 					await invokeGit('git_reset', { path: rootPath, files: ['.'] });
 					await provider.refresh();
 				} catch (err) {
 					console.error('[TauriGit] unstage all failed', err);
+					reportGitError(notificationService, 'unstage', err);
 				}
 			})
 		);
@@ -1701,7 +1719,8 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 }
 
 // Register git.init command globally so the "Initialize Repository" button works
-CommandsRegistry.registerCommand('git.init', async () => {
+CommandsRegistry.registerCommand('git.init', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	try {
 		const invoke = await getTauriInvoke();
 		if (!invoke) {
@@ -1733,6 +1752,7 @@ CommandsRegistry.registerCommand('git.init', async () => {
 		window.location.reload();
 	} catch (err) {
 		console.error('[TauriGit] git init failed:', err);
+		reportGitError(notificationService, 'init', err);
 	}
 });
 
@@ -1774,7 +1794,8 @@ function getWorkspacePath(): string | undefined {
 	return folders && folders.length > 0 ? folders[0] : undefined;
 }
 
-CommandsRegistry.registerCommand('git.pull', async () => {
+CommandsRegistry.registerCommand('git.pull', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -1784,10 +1805,12 @@ CommandsRegistry.registerCommand('git.pull', async () => {
 		console.log('[TauriGit] pull:', result);
 	} catch (err) {
 		console.error('[TauriGit] pull failed:', err);
+		reportGitError(notificationService, 'pull', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.push', async () => {
+CommandsRegistry.registerCommand('git.push', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -1797,10 +1820,12 @@ CommandsRegistry.registerCommand('git.push', async () => {
 		console.log('[TauriGit] push:', result);
 	} catch (err) {
 		console.error('[TauriGit] push failed:', err);
+		reportGitError(notificationService, 'push', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.fetch', async () => {
+CommandsRegistry.registerCommand('git.fetch', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -1810,10 +1835,12 @@ CommandsRegistry.registerCommand('git.fetch', async () => {
 		console.log('[TauriGit] fetch:', result);
 	} catch (err) {
 		console.error('[TauriGit] fetch failed:', err);
+		reportGitError(notificationService, 'fetch', err);
 	}
 });
 
-async function doGitClone(): Promise<void> {
+async function doGitClone(accessor: ServicesAccessor): Promise<void> {
+	const notificationService = accessor.get(INotificationService);
 	try {
 		const quickInputService = (globalThis as any).__sidex_quickInputService;
 		if (!quickInputService) {
@@ -1841,12 +1868,14 @@ async function doGitClone(): Promise<void> {
 		window.location.href = newUrl.toString();
 	} catch (err) {
 		console.error('[TauriGit] clone failed:', err);
+		reportGitError(notificationService, 'clone', err);
 	}
 }
 
 CommandsRegistry.registerCommand('git.clone', doGitClone);
 
-CommandsRegistry.registerCommand('git.checkoutTo', async () => {
+CommandsRegistry.registerCommand('git.checkoutTo', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2009,6 +2038,7 @@ CommandsRegistry.registerCommand('git.checkoutTo', async () => {
 		window.location.reload();
 	} catch (err) {
 		console.error('[TauriGit] checkout failed:', err);
+		reportGitError(notificationService, 'checkout', err);
 	}
 });
 
@@ -2017,7 +2047,8 @@ registerGitBranchCommands(getWorkspacePath, async (path, args) => {
 	return out ?? '';
 });
 
-CommandsRegistry.registerCommand('git.sync', async () => {
+CommandsRegistry.registerCommand('git.sync', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2028,10 +2059,12 @@ CommandsRegistry.registerCommand('git.sync', async () => {
 		console.log('[TauriGit] sync complete');
 	} catch (err) {
 		console.error('[TauriGit] sync failed:', err);
+		reportGitError(notificationService, 'sync', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.stash', async () => {
+CommandsRegistry.registerCommand('git.stash', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2044,10 +2077,12 @@ CommandsRegistry.registerCommand('git.stash', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] stash failed:', err);
+		reportGitError(notificationService, 'stash', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.stashPop', async () => {
+CommandsRegistry.registerCommand('git.stashPop', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2060,10 +2095,12 @@ CommandsRegistry.registerCommand('git.stashPop', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] stash pop failed:', err);
+		reportGitError(notificationService, 'stash pop', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.stashPopLatest', async () => {
+CommandsRegistry.registerCommand('git.stashPopLatest', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2076,10 +2113,12 @@ CommandsRegistry.registerCommand('git.stashPopLatest', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] stash pop latest failed:', err);
+		reportGitError(notificationService, 'stash pop', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.addRemote', async () => {
+CommandsRegistry.registerCommand('git.addRemote', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2100,10 +2139,12 @@ CommandsRegistry.registerCommand('git.addRemote', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] add remote failed:', err);
+		reportGitError(notificationService, 'add remote', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.removeRemote', async () => {
+CommandsRegistry.registerCommand('git.removeRemote', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2120,10 +2161,12 @@ CommandsRegistry.registerCommand('git.removeRemote', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] remove remote failed:', err);
+		reportGitError(notificationService, 'remove remote', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.createTag', async () => {
+CommandsRegistry.registerCommand('git.createTag', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2142,10 +2185,12 @@ CommandsRegistry.registerCommand('git.createTag', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] create tag failed:', err);
+		reportGitError(notificationService, 'create tag', err);
 	}
 });
 
-CommandsRegistry.registerCommand('git.deleteTag', async () => {
+CommandsRegistry.registerCommand('git.deleteTag', async accessor => {
+	const notificationService = accessor.get(INotificationService);
 	const path = getWorkspacePath();
 	if (!path) {
 		return;
@@ -2162,6 +2207,7 @@ CommandsRegistry.registerCommand('git.deleteTag', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] delete tag failed:', err);
+		reportGitError(notificationService, 'delete tag', err);
 	}
 });
 
