@@ -28,9 +28,16 @@ pub(crate) fn run_git(repo_root: &Path, args: &[&str]) -> GitResult<String> {
         .map_err(GitError::Exec)?;
 
     if !output.status.success() {
+        // Some failures, such as `commit` with nothing staged, explain themselves on stdout.
         let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let message = if stderr.trim().is_empty() {
+            stdout.trim()
+        } else {
+            stderr.trim()
+        };
         return Err(GitError::Command {
-            message: stderr.trim().to_string(),
+            message: message.to_string(),
         });
     }
 

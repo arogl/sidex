@@ -1042,6 +1042,14 @@ mod tests {
     }
 
     #[test]
+    fn commit_with_nothing_staged_reports_why() {
+        let tmp = init_repo_with_commit();
+        fs::write(tmp.path().join("new.txt"), "new").unwrap();
+        let error = commit(tmp.path(), "message").unwrap_err().to_string();
+        assert!(error.contains("new.txt"), "{error}");
+    }
+
+    #[test]
     fn run_validated() {
         let tmp = init_repo_with_commit();
         let output = run(tmp.path(), &["status", "--porcelain"]).unwrap();

@@ -31,6 +31,7 @@ import {
 	IConfigurationRegistry
 } from '@sidex/platform/configuration/common/configurationRegistry.js';
 import { ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js';
+import { IDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
 import type {
 	IFileChange,
 	IFileDeleteOptions,
@@ -68,6 +69,7 @@ import { ctxIsMergeEditor } from '../../mergeEditor/common/mergeEditor.js';
 import { MultiDiffEditorInput } from '../../multiDiffEditor/browser/multiDiffEditorInput.js';
 import { MultiDiffEditorItem } from '../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
 import type { ISCMArtifactProvider } from '../common/artifact.js';
+import { planGitCommit } from '../common/gitCommitPlan.js';
 import { diffTreeArgs, toHistoryItemChanges } from '../common/gitHistoryPaths.js';
 import { gitRevisionSpec } from '../common/gitRevisionSpec.js';
 import type {
@@ -1426,19 +1428,70 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 
 	private _registerCommitCommand(provider: TauriGitSCMProvider, rootPath: string): void {
 		this._register(
-			CommandsRegistry.registerCommand('git.commit', async () => {
+			CommandsRegistry.registerCommand('git.commit', async accessor => {
+				const dialogService = accessor.get(IDialogService);
+				const notificationService = accessor.get(INotificationService);
 				const message = provider.inputBoxTextModel.getValue();
 				if (!message.trim()) {
 					return;
 				}
 				try {
+					const status = await invokeGit<TauriGitStatus>('git_status', { path: rootPath });
+					const merging = await invokeGit('git_run', {
+						path: rootPath,
+						args: ['rev-parse', '-q', '--verify', 'MERGE_HEAD']
+					}).then(
+						() => true,
+						() => false
+					);
+					const plan = planGitCommit(status?.changes ?? [], merging);
+					if (plan === 'noChanges') {
+						notificationService.info('There are no changes to commit.');
+						return;
+					}
+					if (plan === 'conflicts') {
+						notificationService.error('Resolve the merge conflicts and stage the files before committing.');
+						return;
+					}
+					if (plan === 'confirmStageAll') {
+						const { confirmed } = await dialogService.confirm({
+							message: 'There are no staged changes to commit.',
+							detail: 'Would you like to stage all your changes, including new files, and commit them?',
+							primaryButton: 'Yes'
+						});
+						if (!confirmed) {
+							return;
+						}
+						// `add -A` covers the whole repository, also from a subfolder.
+						await invokeGit('git_run', { path: rootPath, args: ['add', '-A'] });
+					}
 					const hash = await invokeGit<string>('git_commit', { path: rootPath, message });
 					this.logService.info(`[TauriGit] Committed: ${hash}`);
 					provider.inputBoxTextModel.setValue('');
-					await provider.refresh();
 				} catch (err) {
 					this.logService.error('[TauriGit] commit failed', err);
+					notificationService.error(err instanceof Error ? err.message : String(err));
 				}
+				await provider.refresh();
+			})
+		);
+
+		this._register(
+			CommandsRegistry.registerCommand('git.commitAmend', async accessor => {
+				const notificationService = accessor.get(INotificationService);
+				const message = provider.inputBoxTextModel.getValue();
+				try {
+					// An empty box keeps the last commit's message.
+					await invokeGit('git_run', {
+						path: rootPath,
+						args: message.trim() ? ['commit', '--amend', '-m', message] : ['commit', '--amend', '--no-edit']
+					});
+					provider.inputBoxTextModel.setValue('');
+				} catch (err) {
+					this.logService.error('[TauriGit] commit amend failed', err);
+					notificationService.error(err instanceof Error ? err.message : String(err));
+				}
+				await provider.refresh();
 			})
 		);
 
@@ -1991,22 +2044,6 @@ CommandsRegistry.registerCommand('git.stashPopLatest', async () => {
 		}
 	} catch (err) {
 		console.error('[TauriGit] stash pop latest failed:', err);
-	}
-});
-
-CommandsRegistry.registerCommand('git.commitAmend', async () => {
-	const path = getWorkspacePath();
-	if (!path) {
-		return;
-	}
-	try {
-		const invoke = await getTauriInvoke();
-		if (invoke) {
-			await invoke('git_run', { path, args: ['commit', '--amend', '--no-edit'] });
-			console.log('[TauriGit] commit amend complete');
-		}
-	} catch (err) {
-		console.error('[TauriGit] commit amend failed:', err);
 	}
 });
 
