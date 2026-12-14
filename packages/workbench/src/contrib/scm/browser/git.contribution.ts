@@ -72,7 +72,7 @@ import { MultiDiffEditorItem } from '../../multiDiffEditor/browser/multiDiffSour
 import type { ISCMArtifactProvider } from '../common/artifact.js';
 import { planGitCommit } from '../common/gitCommitPlan.js';
 import { diffTreeArgs, toHistoryItemChanges } from '../common/gitHistoryPaths.js';
-import { gitRevisionSpec } from '../common/gitRevisionSpec.js';
+import { GIT_INDEX_REF, gitDiffSides, gitRevisionSpec, isMovingGitRef } from '../common/gitRevisionSpec.js';
 import type {
 	ISCMHistoryItem,
 	ISCMHistoryItemChange,
@@ -153,20 +153,24 @@ function reportGitError(notificationService: INotificationService, action: strin
 
 const GIT_ORIGINAL_SCHEME = 'git-original';
 
+/** The two URIs a change is compared between; see `gitDiffSides`. */
+function gitDiffUris(path: string, file: URI, status: string, staged: boolean) {
+	const sides = gitDiffSides(status, staged);
+	const gitUri = (query: string) => URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${path}`, query });
+	return {
+		original: sides.original === undefined ? undefined : gitUri(sides.original),
+		modified: sides.modified === undefined ? undefined : sides.modified === 'index' ? gitUri(GIT_INDEX_REF) : file
+	};
+}
+
 function buildWorkingTreeDescriptors(
 	rootUri: URI,
-	changes: readonly { path: string; status: string }[],
-	originalScheme: string
+	changes: readonly { path: string; status: string; staged: boolean }[]
 ): MultiDiffEditorItem[] {
 	return changes.map(change => {
-		const modified = URI.joinPath(rootUri, change.path);
-		const original = URI.from({ scheme: originalScheme, path: `/${change.path}` });
-		if (change.status === 'untracked' || change.status === 'added') {
-			return new MultiDiffEditorItem(undefined, modified, undefined);
-		}
-		if (change.status === 'deleted') {
-			return new MultiDiffEditorItem(original, undefined, undefined);
-		}
+		const file = URI.joinPath(rootUri, change.path);
+		// Unmerged entries have no index version to compare; the provider falls back to HEAD.
+		const { original, modified } = gitDiffUris(change.path, file, change.status, change.staged);
 		return new MultiDiffEditorItem(original, modified, undefined);
 	});
 }
@@ -185,13 +189,13 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 	private readonly _onDidChangeFile = new Emitter<readonly IFileChange[]>();
 	readonly onDidChangeFile: Event<readonly IFileChange[]> = this._onDidChangeFile.event;
 
-	/** Originals that have been read, so they can be reloaded when HEAD moves. */
+	/** Originals that have been read, so they can be reloaded when HEAD or the index moves. */
 	private readonly _read = new ResourceMap<URI>();
 	private _mtime = 0;
 
 	constructor(private readonly _workspaceRoot: string) {}
 
-	/** Reports every HEAD-relative original as changed. */
+	/** Reports every original that follows HEAD or the index as changed. */
 	invalidate(): void {
 		this._mtime++;
 		this._onDidChangeFile.fire(
@@ -225,7 +229,7 @@ class TauriGitOriginalFileProvider implements IFileSystemProvider {
 
 	async readFile(resource: URI): Promise<Uint8Array> {
 		const filePath = resource.path.startsWith('/') ? resource.path.slice(1) : resource.path;
-		if (!resource.query) {
+		if (isMovingGitRef(resource.query)) {
 			this._read.set(resource, resource);
 		}
 		const invoke = await getTauriInvoke();
@@ -294,20 +298,14 @@ class TauriGitResource implements ISCMResource {
 				: { id: 'git.openFile', title: 'Open File' };
 			this.multiDiffEditorOriginalUri = URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${relPath}` });
 			this.multiDiffEditorModifiedUri = sourceUri;
-		} else if (_status === 'untracked' || _status === 'added') {
-			this.command = { id: 'git.openFile', title: 'Open File' };
-			this.multiDiffEditorOriginalUri = undefined;
-			this.multiDiffEditorModifiedUri = sourceUri;
-		} else if (_status === 'deleted') {
-			const originalUri = URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${relPath}` });
-			this.command = { id: 'git.openDiff', title: 'Open Changes' };
-			this.multiDiffEditorOriginalUri = originalUri;
-			this.multiDiffEditorModifiedUri = undefined;
 		} else {
-			const originalUri = URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${relPath}` });
-			this.command = { id: 'git.openDiff', title: 'Open Changes' };
-			this.multiDiffEditorOriginalUri = originalUri;
-			this.multiDiffEditorModifiedUri = sourceUri;
+			const opensFile = _status === 'untracked' || _status === 'added';
+			this.command = opensFile
+				? { id: 'git.openFile', title: 'Open File' }
+				: { id: 'git.openDiff', title: 'Open Changes' };
+			const uris = gitDiffUris(relPath, sourceUri, _status, _staged);
+			this.multiDiffEditorOriginalUri = uris.original;
+			this.multiDiffEditorModifiedUri = uris.modified;
 		}
 	}
 
@@ -813,6 +811,10 @@ class TauriGitSCMProvider extends Disposable implements ISCMProvider {
 	private readonly _onDidChangeResourceGroups = new Emitter<void>();
 	readonly onDidChangeResourceGroups: Event<void> = this._onDidChangeResourceGroups.event;
 
+	private _staged: string | undefined;
+	private readonly _onDidChangeIndex = new Emitter<void>();
+	readonly onDidChangeIndex: Event<void> = this._onDidChangeIndex.event;
+
 	private readonly _onDidChangeResources = new Emitter<void>();
 	readonly onDidChangeResources: Event<void> = this._onDidChangeResources.event;
 
@@ -869,8 +871,14 @@ class TauriGitSCMProvider extends Disposable implements ISCMProvider {
 			return null;
 		}
 		try {
-			// Untracked and ignored files have no original, so they get no diff decorations.
-			await invokeGit('git_run', { path: this.rootUri.fsPath, args: ['cat-file', '-e', `HEAD:./${relPath}`] });
+			// Untracked and ignored files are not in the index, so they get no diff decorations.
+			// An unmerged file has no stage 0; stage 2 is our side of the conflict.
+			const has = (ref: string) =>
+				invokeGit('git_run', {
+					path: this.rootUri.fsPath,
+					args: ['cat-file', '-e', gitRevisionSpec(ref, relPath)]
+				});
+			await has(GIT_INDEX_REF).catch(() => has(':2'));
 		} catch {
 			return null;
 		}
@@ -892,6 +900,19 @@ class TauriGitSCMProvider extends Disposable implements ISCMProvider {
 		}
 
 		this._branch = status.branch;
+
+		// Changes whenever something is staged or unstaged.
+		const staged = await invokeGit<string>('git_run', {
+			path: rootPath,
+			args: ['diff', '--cached', '--raw', '--no-abbrev', '--no-renames']
+		}).catch(() => undefined);
+		if (staged !== undefined && staged !== this._staged) {
+			const first = this._staged === undefined;
+			this._staged = staged;
+			if (!first) {
+				this._onDidChangeIndex.fire();
+			}
+		}
 
 		if (this._historyProviderInstance) {
 			try {
@@ -1253,6 +1274,7 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 				getOriginalResource: uri => provider.getOriginalResource(uri)
 			})
 		);
+		this._register(provider.onDidChangeIndex(() => originalProvider.invalidate()));
 		let head: string | undefined;
 		this._register(
 			autorun(reader => {
@@ -1300,32 +1322,37 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 	}
 
 	private _registerDiffCommands(provider: TauriGitSCMProvider, rootPath: string): void {
-		this._register(
-			CommandsRegistry.registerCommand('git.openDiff', async (_accessor, ...args: any[]) => {
-				try {
-					const commandService = (globalThis as any).__sidex_commandService;
-					if (!commandService) {
-						return;
-					}
-
-					const resource = args[0];
-					const sourceUri: URI | undefined = resource?.sourceUri ?? resource;
-					if (!sourceUri) {
-						return;
-					}
-
-					const relPath = relativePath(provider.rootUri, sourceUri) ?? sourceUri.path;
-					const originalUri = URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${relPath}` });
-					const modifiedUri = sourceUri;
-					const fileName = basename(sourceUri);
-					const title = `${fileName} (Working Tree)`;
-
-					await commandService.executeCommand('vscode.diff', originalUri, modifiedUri, title);
-				} catch (err) {
-					console.error('[TauriGit] open diff failed:', err);
+		// Takes an SCM resource or a file URI.
+		const openChanges = async (resource: any) => {
+			try {
+				const commandService = (globalThis as any).__sidex_commandService;
+				if (!commandService) {
+					return;
 				}
-			})
-		);
+
+				const sourceUri: URI | undefined = resource?.sourceUri ?? resource;
+				if (!sourceUri) {
+					return;
+				}
+
+				const relPath = relativePath(provider.rootUri, sourceUri) ?? sourceUri.path;
+				const staged = resource?.contextValue === 'staged';
+				const gitUri = (query: string) => URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${relPath}`, query });
+				const title = `${basename(sourceUri)} (${staged ? 'Index' : 'Working Tree'})`;
+
+				// A side that does not exist (added or deleted) reads as empty.
+				await commandService.executeCommand(
+					'vscode.diff',
+					gitUri(staged ? 'HEAD' : ''),
+					staged ? gitUri(GIT_INDEX_REF) : sourceUri,
+					title
+				);
+			} catch (err) {
+				console.error('[TauriGit] open diff failed:', err);
+			}
+		};
+
+		this._register(CommandsRegistry.registerCommand('git.openDiff', (_accessor, resource) => openChanges(resource)));
 
 		this._register(
 			CommandsRegistry.registerCommand('git.openMergeEditor', async (accessor, ...args: any[]) => {
@@ -1405,32 +1432,7 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 			})
 		);
 
-		this._register(
-			CommandsRegistry.registerCommand('git.openChange', async (_accessor, ...args: any[]) => {
-				try {
-					const commandService = (globalThis as any).__sidex_commandService;
-					if (!commandService) {
-						return;
-					}
-
-					const resource = args[0];
-					const sourceUri: URI | undefined = resource?.sourceUri ?? resource;
-					if (!sourceUri) {
-						return;
-					}
-
-					const relPath = relativePath(provider.rootUri, sourceUri) ?? sourceUri.path;
-					const originalUri = URI.from({ scheme: GIT_ORIGINAL_SCHEME, path: `/${relPath}` });
-					const modifiedUri = sourceUri;
-					const fileName = basename(sourceUri);
-					const title = `${fileName} (Index)`;
-
-					await commandService.executeCommand('vscode.diff', originalUri, modifiedUri, title);
-				} catch (err) {
-					console.error('[TauriGit] open change failed:', err);
-				}
-			})
-		);
+		this._register(CommandsRegistry.registerCommand('git.openChange', (_accessor, resource) => openChanges(resource)));
 	}
 
 	private _registerCommitCommand(provider: TauriGitSCMProvider, rootPath: string): void {
@@ -1584,7 +1586,7 @@ class TauriGitContribution extends Disposable implements IWorkbenchContribution 
 					if (!status?.changes?.length) {
 						return;
 					}
-					const descriptors = buildWorkingTreeDescriptors(provider.rootUri, status.changes, GIT_ORIGINAL_SCHEME);
+					const descriptors = buildWorkingTreeDescriptors(provider.rootUri, status.changes);
 					const source = URI.from({ scheme: 'scm-multi-diff', path: `/${rootPath}/working-tree` });
 					const input = instantiationService.createInstance(
 						MultiDiffEditorInput,
