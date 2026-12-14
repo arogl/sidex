@@ -79,12 +79,16 @@
 }
 
 .monaco-workbench .xterm {
-	padding-left: 20px;
+	/* All terminals have at least 20px left padding for the gutter */
+	padding-left: var(--vscode-spacing-size200);
 }
 
 .monaco-workbench .xterm .xterm-scrollable-element {
-	margin-left: -20px;
-	padding-left: 20px;
+	/* Offset the scrollable element such that:
+	 * - The terminal grid will be positioned to the right of the gutter
+	 * - Elements are not hidden in the gutter */
+	margin-left: calc(-1 * var(--vscode-spacing-size200));
+	padding-left: var(--vscode-spacing-size200);
 }
 
 .monaco-workbench .terminal-editor .xterm,

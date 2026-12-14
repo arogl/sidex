@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { Terminal as RawXtermTerminal } from '@xterm/xterm';
 import { Event } from '@sidex/base/common/event.js';
 import { Disposable, MutableDisposable } from '@sidex/base/common/lifecycle.js';
 import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
@@ -11,6 +10,7 @@ import { IContextKeyService } from '@sidex/platform/contextkey/common/contextkey
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
 import { TerminalCapability } from '@sidex/platform/terminal/common/capabilities/capabilities.js';
+import type { Terminal as RawXtermTerminal } from '@xterm/xterm';
 import { ITerminalContribution, ITerminalInstance, IXtermTerminal } from '../../../terminal/browser/terminal.js';
 import type { ITerminalContributionContext } from '../../../terminal/browser/terminalExtensions.js';
 import { TerminalInstance, TerminalInstanceColorProvider } from '../../../terminal/browser/terminalInstance.js';
@@ -58,6 +58,10 @@ export class TerminalStickyScrollContribution extends Disposable implements ITer
 
 	xtermOpen(_xterm: IXtermTerminal & { raw: RawXtermTerminal }): void {
 		this._refreshState();
+	}
+
+	layout(): void {
+		this._overlay.value?.layout();
 	}
 
 	hideLock() {
