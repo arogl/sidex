@@ -14,6 +14,7 @@ import { Disposable, IDisposable } from '@sidex/base/common/lifecycle.js';
 import { ResourceMap } from '@sidex/base/common/map.js';
 import { isEqual } from '@sidex/base/common/resources.js';
 import { ThemeIcon } from '@sidex/base/common/themables.js';
+import * as nls from '@sidex/base/nls.js';
 import { ICodeEditor, IEditorMouseEvent, MouseTargetType } from '@sidex/editor/browser/editorBrowser.js';
 import { EditorOption } from '@sidex/editor/common/config/editorOptions.js';
 import { Position } from '@sidex/editor/common/core/position.js';
@@ -22,11 +23,10 @@ import { Selection } from '@sidex/editor/common/core/selection.js';
 import { ICursorPositionChangedEvent } from '@sidex/editor/common/cursorEvents.js';
 import * as editorCommon from '@sidex/editor/common/editorCommon.js';
 import * as languages from '@sidex/editor/common/languages.js';
-import { IModelDeltaDecoration, ITextModel, TrackedRangeStickiness } from '@sidex/editor/common/model.js';
 import { ModelDecorationOptions } from '@sidex/editor/common/model/textModel.js';
+import { IModelDeltaDecoration, ITextModel, TrackedRangeStickiness } from '@sidex/editor/common/model.js';
 import { ILanguageFeaturesService } from '@sidex/editor/common/services/languageFeatures.js';
 import { CodeActionKind } from '@sidex/editor/contrib/codeAction/common/types.js';
-import * as nls from '@sidex/base/nls.js';
 import { ConfigurationTarget, IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
 import {
 	Extensions as ConfigurationExtensions,
@@ -46,8 +46,6 @@ import { IUserDataProfilesService } from '@sidex/platform/userDataProfile/common
 import { IWorkspaceContextService, WorkbenchState } from '@sidex/platform/workspace/common/workspace.js';
 import { IWorkspaceTrustManagementService } from '@sidex/platform/workspace/common/workspaceTrust.js';
 import { RangeHighlightDecorations } from '../../../browser/codeeditor.js';
-import { settingsEditIcon } from './preferencesIcons.js';
-import { EditPreferenceWidget } from './preferencesWidgets.js';
 import {
 	APPLICATION_SCOPES,
 	APPLY_ALL_PROFILES_SETTING,
@@ -68,6 +66,8 @@ import {
 } from '../../../services/preferences/common/preferencesModels.js';
 import { IUserDataProfileService } from '../../../services/userDataProfile/common/userDataProfile.js';
 import { EXPERIMENTAL_INDICATOR_DESCRIPTION, PREVIEW_INDICATOR_DESCRIPTION } from '../common/preferences.js';
+import { settingsEditIcon } from './preferencesIcons.js';
+import { EditPreferenceWidget } from './preferencesWidgets.js';
 
 export interface IPreferencesRenderer extends IDisposable {
 	render(): void;
@@ -720,7 +720,8 @@ class UnsupportedSettingsRenderer extends Disposable implements languages.CodeAc
 		if (!configuration.policy) {
 			return false;
 		}
-		if (this.configurationService.inspect(setting.key).policyValue === undefined) {
+		const policyValue = this.configurationService.inspect(setting.key).policyValue;
+		if (policyValue === undefined) {
 			return false;
 		}
 		if (this.settingsEditorModel.configurationTarget === ConfigurationTarget.DEFAULT) {
@@ -730,10 +731,12 @@ class UnsupportedSettingsRenderer extends Disposable implements languages.CodeAc
 			severity: MarkerSeverity.Hint,
 			tags: [MarkerTag.Unnecessary],
 			...setting.range,
-			message: nls.localize(
-				'unsupportedPolicySetting',
-				'This setting cannot be applied because it is configured in the system policy.'
-			)
+			message:
+				configuration.policyValueDescription?.(policyValue, setting.value) ??
+				nls.localize(
+					'unsupportedPolicySetting',
+					'This setting cannot be applied because it is configured in the system policy.'
+				)
 		});
 		return true;
 	}
