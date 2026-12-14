@@ -2074,6 +2074,12 @@ CommandsRegistry.registerCommand('git.stash', async accessor => {
 	try {
 		const invoke = await getTauriInvoke();
 		if (invoke) {
+			// Plain `git stash` leaves untracked files, and succeeds when there is nothing else.
+			const changes = await invoke('git_run', { path, args: ['status', '--porcelain', '--untracked-files=no'] });
+			if (!changes) {
+				notificationService.info('There are no changes to stash.');
+				return;
+			}
 			await invoke('git_run', { path, args: ['stash'] });
 			console.log('[TauriGit] stash complete');
 		}
@@ -2092,6 +2098,10 @@ CommandsRegistry.registerCommand('git.stashPop', async accessor => {
 	try {
 		const invoke = await getTauriInvoke();
 		if (invoke) {
+			if (!(await invoke('git_run', { path, args: ['stash', 'list'] }))) {
+				notificationService.info('There are no stashes in the repository.');
+				return;
+			}
 			await invoke('git_run', { path, args: ['stash', 'pop'] });
 			console.log('[TauriGit] stash pop complete');
 		}
@@ -2110,6 +2120,10 @@ CommandsRegistry.registerCommand('git.stashPopLatest', async accessor => {
 	try {
 		const invoke = await getTauriInvoke();
 		if (invoke) {
+			if (!(await invoke('git_run', { path, args: ['stash', 'list'] }))) {
+				notificationService.info('There are no stashes in the repository.');
+				return;
+			}
 			await invoke('git_run', { path, args: ['stash', 'pop', 'stash@{0}'] });
 			console.log('[TauriGit] stash pop latest complete');
 		}
