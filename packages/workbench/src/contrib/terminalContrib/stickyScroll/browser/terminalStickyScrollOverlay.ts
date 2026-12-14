@@ -400,7 +400,7 @@ export class TerminalStickyScrollOverlay extends Disposable {
 			// following command. This must happen after setVisible to ensure the element is
 			// initialized.
 			if (this._element) {
-				const rowHeight = (xterm as any).dimensions?.css.cell.height;
+				const rowHeight = xterm.dimensions?.css.cell.height;
 				// Only try reposition if the element is visible, if not a refresh will occur when
 				// it becomes visible
 				if (rowHeight && xterm.element.offsetHeight > 0) {
@@ -466,8 +466,8 @@ export class TerminalStickyScrollOverlay extends Disposable {
 		}
 		hoverOverlay.title = hoverTitle;
 
-		// xterm 6 draws its own scrollbar sized by `overviewRuler.width`, falling back to 14px
-		const scrollBarWidth = this._xterm.raw.options.overviewRuler?.width || Constants.XtermDefaultScrollBarWidth;
+		// xterm 6 draws its own scrollbar sized by `scrollbar.width`, falling back to 14px
+		const scrollBarWidth = this._xterm.raw.options.scrollbar?.width || Constants.XtermDefaultScrollBarWidth;
 		this._element.style.right = `${scrollBarWidth}px`;
 
 		this._stickyScrollOverlay.open(this._element);
@@ -579,7 +579,7 @@ export class TerminalStickyScrollOverlay extends Disposable {
 			// Dispose of existing addon before creating a new one to avoid leaking WebGL contexts
 			this._webglAddon.value = new WebglAddon({
 				customGlyphs: this._terminalConfigurationService.config.customGlyphs
-			} as any);
+			});
 			this._webglAddonCustomGlyphs = this._terminalConfigurationService.config.customGlyphs;
 			this._stickyScrollOverlay?.loadAddon(this._webglAddon.value);
 		} else if (!this._shouldLoadWebgl() && this._webglAddon.value) {
