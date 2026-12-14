@@ -5,58 +5,61 @@
 
 import './media/notificationsCenter.css';
 import './media/notificationsActions.css';
-import {
-	NOTIFICATIONS_CENTER_HEADER_FOREGROUND,
-	NOTIFICATIONS_CENTER_HEADER_BACKGROUND,
-	NOTIFICATIONS_CENTER_BORDER
-} from '../../../common/theme.js';
-import { IThemeService, Themable } from '@sidex/platform/theme/common/themeService.js';
-import {
-	INotificationsModel,
-	INotificationChangeEvent,
-	NotificationChangeType,
-	NotificationViewItemContentChangeKind,
-	NotificationsSettings,
-	NotificationsPosition,
-	getNotificationsPosition
-} from '../../../common/notifications.js';
-import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
-import { Emitter } from '@sidex/base/common/event.js';
-import { IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
-import { INotificationsCenterController, NotificationActionRunner } from './notificationsCommands.js';
-import { NotificationsList } from './notificationsList.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { $, Dimension, isAncestorOfActiveElement } from '@sidex/base/browser/dom.js';
-import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
-import { localize } from '@sidex/base/nls.js';
 import { ActionBar } from '@sidex/base/browser/ui/actionbar/actionbar.js';
-import {
-	ClearAllNotificationsAction,
-	ConfigureDoNotDisturbAction,
-	ConfigureNotificationsPositionAction,
-	ToggleDoNotDisturbBySourceAction,
-	HideNotificationsCenterAction,
-	ToggleDoNotDisturbAction,
-	hideIcon,
-	hideUpIcon
-} from './notificationsActions.js';
-import { IAction, Separator, toAction } from '@sidex/base/common/actions.js';
-import { IMenuService, MenuId } from '@sidex/platform/actions/common/actions.js';
-import { createActionViewItem } from '@sidex/platform/actions/browser/menuEntryActionViewItem.js';
-import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
-import { assertReturnsAllDefined, assertReturnsDefined } from '@sidex/base/common/types.js';
-import { NotificationsCenterVisibleContext } from '../../../common/contextkeys.js';
-import { INotificationService, NotificationsFilter } from '@sidex/platform/notification/common/notification.js';
-import { mainWindow } from '@sidex/base/browser/window.js';
-import { IContextMenuService } from '@sidex/platform/contextview/browser/contextView.js';
 import { DropdownMenuActionViewItem } from '@sidex/base/browser/ui/dropdown/dropdownActionViewItem.js';
+import { mainWindow } from '@sidex/base/browser/window.js';
+import { IAction, Separator, toAction } from '@sidex/base/common/actions.js';
+import { Emitter } from '@sidex/base/common/event.js';
+import { ThemeIcon } from '@sidex/base/common/themables.js';
+import { assertReturnsAllDefined, assertReturnsDefined } from '@sidex/base/common/types.js';
+import { localize } from '@sidex/base/nls.js';
 import {
 	AccessibilitySignal,
 	IAccessibilitySignalService
 } from '@sidex/platform/accessibilitySignal/browser/accessibilitySignalService.js';
+import { createActionViewItem } from '@sidex/platform/actions/browser/menuEntryActionViewItem.js';
+import { IMenuService, MenuId } from '@sidex/platform/actions/common/actions.js';
 import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
+import { IContextMenuService } from '@sidex/platform/contextview/browser/contextView.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
+import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
+import { INotificationService, NotificationsFilter } from '@sidex/platform/notification/common/notification.js';
+import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
+import { IThemeService, Themable } from '@sidex/platform/theme/common/themeService.js';
 import { DEFAULT_CUSTOM_TITLEBAR_HEIGHT } from '@sidex/platform/window/common/window.js';
-import { ThemeIcon } from '@sidex/base/common/themables.js';
+import { NotificationsCenterVisibleContext } from '../../../common/contextkeys.js';
+import {
+	getNotificationsPosition,
+	INotificationChangeEvent,
+	INotificationsModel,
+	NotificationChangeType,
+	NotificationsPosition,
+	NotificationsSettings,
+	NotificationViewItemContentChangeKind
+} from '../../../common/notifications.js';
+import { logNotificationInteraction } from '../../../common/notificationTelemetry.js';
+import {
+	NOTIFICATIONS_CENTER_BORDER,
+	NOTIFICATIONS_CENTER_HEADER_BACKGROUND,
+	NOTIFICATIONS_CENTER_HEADER_FOREGROUND
+} from '../../../common/theme.js';
+import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
+import {
+	ClearAllNotificationsAction,
+	ConfigureDoNotDisturbAction,
+	ConfigureNotificationsPositionAction,
+	HideNotificationsCenterAction,
+	hideIcon,
+	hideUpIcon,
+	ToggleDoNotDisturbAction,
+	ToggleDoNotDisturbBySourceAction
+} from './notificationsActions.js';
+import { INotificationsCenterController, NotificationActionRunner } from './notificationsCommands.js';
+import { NotificationsList } from './notificationsList.js';
+import { onDidChangeNotificationRowHeight } from './notificationsViewer.js';
 
 export class NotificationsCenter extends Themable implements INotificationsCenterController {
 	private static readonly MAX_DIMENSIONS = new Dimension(500, 400);
@@ -90,7 +93,8 @@ export class NotificationsCenter extends Themable implements INotificationsCente
 		@IAccessibilitySignalService private readonly accessibilitySignalService: IAccessibilitySignalService,
 		@IContextMenuService private readonly contextMenuService: IContextMenuService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
-		@IMenuService private readonly menuService: IMenuService
+		@IMenuService private readonly menuService: IMenuService,
+		@ITelemetryService private readonly telemetryService: ITelemetryService
 	) {
 		super(themeService);
 
@@ -205,6 +209,7 @@ export class NotificationsCenter extends Themable implements INotificationsCente
 
 		// Mark as visible
 		this.model.notifications.forEach(notification => notification.updateVisibility(true));
+		notificationsList.setTelemetryVisibility(true);
 
 		// Context Key
 		this.notificationsCenterVisibleContextKey.set(true);
@@ -224,7 +229,7 @@ export class NotificationsCenter extends Themable implements INotificationsCente
 			clearAllAction.enabled = false;
 		} else {
 			notificationsCenterTitle.textContent = localize('notifications', 'Notifications');
-			clearAllAction.enabled = this.model.notifications.some(notification => !notification.hasProgress);
+			clearAllAction.enabled = this.model.notifications.some(notification => !notification.hasActiveProgress);
 		}
 	}
 
@@ -247,7 +252,7 @@ export class NotificationsCenter extends Themable implements INotificationsCente
 		const toolbarContainer = $('.notifications-center-header-toolbar');
 		this.notificationsCenterHeader.appendChild(toolbarContainer);
 
-		const actionRunner = this._register(this.instantiationService.createInstance(NotificationActionRunner));
+		const actionRunner = this._register(this.instantiationService.createInstance(NotificationActionRunner, 'center'));
 
 		const that = this;
 		const notificationsToolBar = this._register(
@@ -405,13 +410,13 @@ export class NotificationsCenter extends Themable implements INotificationsCente
 		});
 
 		// Notifications List
-		this.notificationsList = this.instantiationService.createInstance(
-			NotificationsList,
-			this.notificationsCenterContainer,
-			{
+		this.notificationsList = this._register(
+			this.instantiationService.createInstance(NotificationsList, this.notificationsCenterContainer, {
+				telemetrySurface: 'center',
 				widgetAriaLabel: localize('notificationsCenterWidgetAriaLabel', 'Notifications Center')
-			}
+			})
 		);
+		this._register(onDidChangeNotificationRowHeight(() => this.notificationsList?.updateNotificationHeights()));
 		this.container.appendChild(this.notificationsCenterContainer);
 	}
 
@@ -449,6 +454,11 @@ export class NotificationsCenter extends Themable implements INotificationsCente
 					case NotificationViewItemContentChangeKind.MESSAGE:
 						if (e.item.expanded) {
 							notificationsList.updateNotificationHeight(e.item);
+						}
+						break;
+					case NotificationViewItemContentChangeKind.PROGRESS:
+						if (e.activeProgressChanged) {
+							notificationsList.updateNotificationsList(e.index, 1, [e.item]);
 						}
 						break;
 				}
@@ -556,12 +566,15 @@ export class NotificationsCenter extends Themable implements INotificationsCente
 	}
 
 	clearAll(): void {
+		const surface = this.isVisible ? 'center' : undefined;
+
 		// Hide notifications center first
 		this.hide();
 
 		// Close all
 		for (const notification of [...this.model.notifications] /* copy array since we modify it from closing */) {
-			if (!notification.hasProgress) {
+			if (!notification.hasActiveProgress) {
+				logNotificationInteraction(this.telemetryService, notification, 'clearAll', surface);
 				notification.close();
 			}
 			this.accessibilitySignalService.playSignal(AccessibilitySignal.clear);

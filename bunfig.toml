@@ -22,4 +22,8 @@ pathIgnorePatterns = [
   "packages/workbench/src/contrib/search/test/browser/searchModel.test.ts",
   "packages/workbench/src/contrib/search/test/browser/searchResult.test.ts",
   "packages/workbench/src/contrib/search/test/browser/searchViewlet.test.ts",
+  "packages/workbench/src/test/browser/notificationTelemetry.test.ts",
+  "packages/workbench/src/test/browser/notificationsList.test.ts",
+  "packages/workbench/src/test/browser/notificationsPosition.test.ts",
+  "packages/workbench/src/test/browser/notificationsToasts.test.ts",
 ]

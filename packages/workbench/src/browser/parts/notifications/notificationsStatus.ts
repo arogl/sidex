@@ -3,28 +3,28 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Disposable, dispose, IDisposable } from '@sidex/base/common/lifecycle.js';
+import { localize } from '@sidex/base/nls.js';
+import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { INotificationService, NotificationsFilter } from '@sidex/platform/notification/common/notification.js';
 import {
-	INotificationsModel,
+	getNotificationsPosition,
 	INotificationChangeEvent,
-	NotificationChangeType,
+	INotificationsModel,
 	IStatusMessageChangeEvent,
-	StatusMessageChangeType,
 	IStatusMessageViewItem,
+	NotificationChangeType,
 	NotificationsPosition,
 	NotificationsSettings,
-	getNotificationsPosition
+	StatusMessageChangeType
 } from '../../../common/notifications.js';
 import {
-	IStatusbarService,
-	StatusbarAlignment,
+	IStatusbarEntry,
 	IStatusbarEntryAccessor,
-	IStatusbarEntry
+	IStatusbarService,
+	StatusbarAlignment
 } from '../../../services/statusbar/browser/statusbar.js';
-import { Disposable, IDisposable, dispose } from '@sidex/base/common/lifecycle.js';
 import { HIDE_NOTIFICATIONS_CENTER, SHOW_NOTIFICATIONS_CENTER } from './notificationsCommands.js';
-import { localize } from '@sidex/base/nls.js';
-import { INotificationService, NotificationsFilter } from '@sidex/platform/notification/common/notification.js';
-import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
 
 export class NotificationsStatus extends Disposable {
 	private notificationsCenterStatusItem: IStatusbarEntryAccessor | undefined;
@@ -89,7 +89,7 @@ export class NotificationsStatus extends Disposable {
 		let notificationsInProgress = 0;
 		if (!this.isNotificationsCenterVisible && !this.isNotificationsToastsVisible) {
 			for (const notification of this.model.notifications) {
-				if (notification.hasProgress) {
+				if (notification.hasActiveProgress) {
 					notificationsInProgress++;
 				}
 			}
