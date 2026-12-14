@@ -535,7 +535,7 @@ function createMockTerminal({ lines, cursorAttrs }: { lines: string[]; cursorAtt
 		if (line.includes('|')) {
 			cursor.y = y + 1;
 			cursor.x = line.indexOf('|') + 1;
-			lines[y] = line.replace('|', ''); // CodeQL [SM02383] replacing the first occurrence is intended
+			lines[y] = line.slice(0, cursor.x - 1) + line.slice(cursor.x);
 			break;
 		}
 	}
