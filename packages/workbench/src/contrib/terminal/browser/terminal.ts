@@ -5,11 +5,17 @@
 
 import { IDimension } from '@sidex/base/browser/dom.js';
 import { Orientation } from '@sidex/base/browser/ui/splitview/splitview.js';
+import type { IAction } from '@sidex/base/common/actions.js';
+import type { MaybePromise } from '@sidex/base/common/async.js';
 import { Color } from '@sidex/base/common/color.js';
-import { Event, IDynamicListEventMultiplexer, type DynamicListEventMultiplexer } from '@sidex/base/common/event.js';
+import { type DynamicListEventMultiplexer, Event, IDynamicListEventMultiplexer } from '@sidex/base/common/event.js';
 import { DisposableStore, IDisposable, type IReference } from '@sidex/base/common/lifecycle.js';
 import { OperatingSystem } from '@sidex/base/common/platform.js';
+import { isNumber, type SingleOrMany } from '@sidex/base/common/types.js';
 import { URI, UriComponents } from '@sidex/base/common/uri.js';
+import type { IMenu } from '@sidex/platform/actions/common/actions.js';
+import { IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
+import type { IEditorOptions } from '@sidex/platform/editor/common/editor.js';
 import { createDecorator } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IKeyMods } from '@sidex/platform/quickinput/common/quickInput.js';
 import {
@@ -19,8 +25,10 @@ import {
 	ITerminalCommand,
 	TerminalCapability
 } from '@sidex/platform/terminal/common/capabilities/capabilities.js';
+import type { ICurrentPartialCommand } from '@sidex/platform/terminal/common/capabilities/commandDetection/terminalCommand.js';
 import { IMergedEnvironmentVariableCollection } from '@sidex/platform/terminal/common/environmentVariable.js';
 import {
+	type IDecorationAddon,
 	IExtensionTerminalProfile,
 	IReconnectionProperties,
 	IShellIntegration,
@@ -30,22 +38,34 @@ import {
 	ITerminalLaunchError,
 	ITerminalProfile,
 	ITerminalTabLayoutInfoById,
+	type ShellIntegrationInjectionFailureReason,
 	TerminalExitReason,
 	TerminalIcon,
 	TerminalLocation,
 	TerminalShellType,
 	TerminalType,
 	TitleEventSource,
-	WaitOnExitValue,
-	type IDecorationAddon,
-	type ShellIntegrationInjectionFailureReason
+	WaitOnExitValue
 } from '@sidex/platform/terminal/common/terminal.js';
 import { IColorTheme } from '@sidex/platform/theme/common/themeService.js';
 import { IWorkspaceFolder } from '@sidex/platform/workspace/common/workspace.js';
+import type { IProgressState } from '@xterm/addon-progress';
+import type {
+	IBufferRange,
+	IMarker,
+	ITheme,
+	IMarker as IXtermMarker,
+	Terminal as RawXtermTerminal
+} from '@xterm/xterm';
 import { EditorInput } from '../../../common/editor/editorInput.js';
+import { GroupIdentifier } from '../../../common/editor.js';
 import { IEditableData } from '../../../common/views.js';
-import { ITerminalStatusList } from './terminalStatusList.js';
-import { XtermTerminal } from './xterm/xtermTerminal.js';
+import {
+	ACTIVE_GROUP_TYPE,
+	AUX_WINDOW_GROUP_TYPE,
+	SIDE_GROUP_TYPE
+} from '../../../services/editor/common/editorService.js';
+import type { ToolConfirmationAction } from '../../chat/common/tools/languageModelToolsService.js';
 import {
 	IRegisterContributedProfileArgs,
 	IRemoteTerminalAttachTarget,
@@ -55,29 +75,11 @@ import {
 	ITerminalProcessExtHostProxy,
 	ITerminalProcessInfo
 } from '../common/terminal.js';
-import type {
-	IMarker,
-	ITheme,
-	Terminal as RawXtermTerminal,
-	IBufferRange,
-	IMarker as IXtermMarker
-} from '@xterm/xterm';
-import { ScrollPosition } from './xterm/markNavigationAddon.js';
-import { IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
-import { GroupIdentifier } from '../../../common/editor.js';
-import {
-	ACTIVE_GROUP_TYPE,
-	AUX_WINDOW_GROUP_TYPE,
-	SIDE_GROUP_TYPE
-} from '../../../services/editor/common/editorService.js';
-import type { ICurrentPartialCommand } from '@sidex/platform/terminal/common/capabilities/commandDetection/terminalCommand.js';
-import type { IXtermCore, IBufferSet } from './xterm-private.js';
-import type { IMenu } from '@sidex/platform/actions/common/actions.js';
-import type { IProgressState } from '@xterm/addon-progress';
-import type { IEditorOptions } from '@sidex/platform/editor/common/editor.js';
 import type { TerminalEditorInput } from './terminalEditorInput.js';
-import type { MaybePromise } from '@sidex/base/common/async.js';
-import { isNumber, type SingleOrMany } from '@sidex/base/common/types.js';
+import { ITerminalStatusList } from './terminalStatusList.js';
+import { ScrollPosition } from './xterm/markNavigationAddon.js';
+import { XtermTerminal } from './xterm/xtermTerminal.js';
+import type { IBufferSet, IXtermCore } from './xterm-private.js';
 
 export const ITerminalService = createDecorator<ITerminalService>('terminalService');
 export const ITerminalConfigurationService =
@@ -270,6 +272,8 @@ export interface IDetachedXTermOptions {
 	readonly?: boolean;
 	processInfo: ITerminalProcessInfo;
 	disableOverviewRuler?: boolean;
+	/** The rows of scrollback to keep, overriding the `terminal.integrated.scrollback` setting. */
+	scrollback?: number;
 }
 
 /**
@@ -528,6 +532,13 @@ export interface ITerminalConfigurationService {
 	setPanelContainer(panelContainer: HTMLElement): void;
 	configFontIsMonospace(): boolean;
 	getFont(w: Window, xtermCore?: IXtermCore, excludeDimensions?: boolean): ITerminalFont;
+
+	/**
+	 * Whether a particular command should skip the shell and go to be handled like a regular
+	 * keybinding instead.
+	 * @param commandId The command ID to check.
+	 */
+	shouldCommandSkipShell(commandId: string): boolean;
 }
 
 export class TerminalLinkQuickPickEvent extends MouseEvent {}
@@ -547,7 +558,7 @@ export interface ITerminalEditorService extends ITerminalInstanceHost {
 
 	openEditor(instance: ITerminalInstance, editorOptions?: TerminalEditorLocation): Promise<void>;
 	detachInstance(instance: ITerminalInstance): void;
-	splitInstance(instanceToSplit: ITerminalInstance, shellLaunchConfig?: IShellLaunchConfig): ITerminalInstance;
+	splitInstance(instanceToSplit: ITerminalInstance, shellLaunchConfig?: IShellLaunchConfig): Promise<ITerminalInstance>;
 	revealActiveEditor(preserveFocus?: boolean): Promise<void>;
 	resolveResource(instance: ITerminalInstance): URI;
 	reviveInput(deserializedInput: IDeserializedTerminalEditorInput): EditorInput;
@@ -850,7 +861,16 @@ export interface ITerminalInstance extends IBaseTerminalInstance {
 	readonly onIconChanged: Event<{ instance: ITerminalInstance; userInitiated: boolean }>;
 
 	/**
-	 * An event that fires when the terminal instance is disposed.
+	 * An event that fires just before the terminal instance is disposed, while `xterm.js` and
+	 * other instance-owned resources are still alive. Subscribe here if you need to clean up
+	 * state that depends on those resources (e.g. xterm.js addons). For "the instance is gone"
+	 * notifications, use {@link onDisposed} instead.
+	 */
+	readonly onWillDispose: Event<ITerminalInstance>;
+
+	/**
+	 * An event that fires when the terminal instance is disposed, after `xterm.js` has been
+	 * disposed.
 	 */
 	readonly onDisposed: Event<ITerminalInstance>;
 
@@ -1081,7 +1101,13 @@ export interface ITerminalInstance extends IBaseTerminalInstance {
 	 */
 	sendPath(originalPath: string | URI, shouldExecute: boolean): Promise<void>;
 
-	runCommand(command: string, shouldExecute?: boolean, commandId?: string, bracketedPasteMode?: boolean): Promise<void>;
+	runCommand(
+		command: string,
+		shouldExecute?: boolean,
+		commandId?: string,
+		bracketedPasteMode?: boolean,
+		commandLineForMetadata?: string
+	): Promise<void>;
 
 	/**
 	 * Takes a path and returns the properly escaped path to send to a given shell. On Windows, this
@@ -1193,7 +1219,8 @@ export interface ITerminalInstance extends IBaseTerminalInstance {
 	/**
 	 * Sets or triggers a quick pick to change the icon of this terminal.
 	 */
-	changeIcon(icon?: TerminalIcon): Promise<TerminalIcon | undefined>;
+	/** `null` resets the icon; `undefined` opens the picker or reports cancellation. */
+	changeIcon(icon?: TerminalIcon | null): Promise<TerminalIcon | null | undefined>;
 
 	/**
 	 * Sets or triggers a quick pick to change the color of the associated terminal tab icon.
@@ -1433,6 +1460,21 @@ export interface IDetachedXtermTerminal extends IXtermTerminal {
 	 * and resetting cursor position to the origin.
 	 */
 	reset(): void;
+
+	/**
+	 * Updates the terminal configuration from current settings.
+	 */
+	updateConfig(): void;
+
+	/**
+	 * Updates the terminal theme from the current color theme.
+	 */
+	updateTheme(): void;
+
+	/**
+	 * Updates the xterm log level to match the given VS Code log level.
+	 */
+	updateLogLevel(): void;
 
 	/**
 	 * Access to the terminal buffer for reading cursor position and content.

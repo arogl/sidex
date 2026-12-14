@@ -21,7 +21,7 @@ import { TerminalLogService } from '@sidex/platform/terminal/common/terminalLogS
 import { registerTerminalPlatformConfiguration } from '@sidex/platform/terminal/common/terminalPlatformConfiguration.js';
 import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../browser/editor.js';
 import { ViewPaneContainer } from '../../../browser/parts/views/viewPaneContainer.js';
-import { WorkbenchPhase, registerWorkbenchContribution2 } from '../../../common/contributions.js';
+import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { EditorExtensions, IEditorFactoryRegistry } from '../../../common/editor.js';
 import {
 	IViewContainersRegistry,
@@ -31,10 +31,10 @@ import {
 	WindowVisibility
 } from '../../../common/views.js';
 import { ITerminalProfileService, TERMINAL_VIEW_ID, TerminalCommandId } from '../common/terminal.js';
-import { TerminalEditingService } from './terminalEditingService.js';
 import { registerColors } from '../common/terminalColorRegistry.js';
 import { registerTerminalConfiguration } from '../common/terminalConfiguration.js';
 import { terminalStrings } from '../common/terminalStrings.js';
+import { TerminalEditingService } from './terminalEditingService.js';
 import './media/terminal.css';
 import './media/widgets.css';
 import './media/xterm.css';

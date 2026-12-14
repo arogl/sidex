@@ -10,8 +10,12 @@ import { IContextKey, IContextKeyService } from '@sidex/platform/contextkey/comm
 import { EditorActivation } from '@sidex/platform/editor/common/editor.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IShellLaunchConfig, TerminalLocation } from '@sidex/platform/terminal/common/terminal.js';
-import { IEditorPane } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
+import { IEditorPane } from '../../../common/editor.js';
+import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+import { ACTIVE_GROUP, IEditorService, SIDE_GROUP } from '../../../services/editor/common/editorService.js';
+import { ILifecycleService } from '../../../services/lifecycle/common/lifecycle.js';
+import { TerminalContextKeys } from '../common/terminalContextKey.js';
 import {
 	IDeserializedTerminalEditorInput,
 	ITerminalEditorService,
@@ -21,10 +25,6 @@ import {
 } from './terminal.js';
 import { TerminalEditorInput } from './terminalEditorInput.js';
 import { getInstanceFromResource } from './terminalUri.js';
-import { TerminalContextKeys } from '../common/terminalContextKey.js';
-import { IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
-import { IEditorService, ACTIVE_GROUP, SIDE_GROUP } from '../../../services/editor/common/editorService.js';
-import { ILifecycleService } from '../../../services/lifecycle/common/lifecycle.js';
 
 export class TerminalEditorService extends Disposable implements ITerminalEditorService {
 	declare _serviceBrand: undefined;
@@ -231,7 +231,10 @@ export class TerminalEditorService extends Disposable implements ITerminalEditor
 		return getInstanceFromResource(this.instances, resource);
 	}
 
-	splitInstance(instanceToSplit: ITerminalInstance, shellLaunchConfig: IShellLaunchConfig = {}): ITerminalInstance {
+	async splitInstance(
+		instanceToSplit: ITerminalInstance,
+		shellLaunchConfig: IShellLaunchConfig = {}
+	): Promise<ITerminalInstance> {
 		if (instanceToSplit.target === TerminalLocation.Editor) {
 			// Make sure the instance to split's group is active
 			const group = this._editorInputs.get(instanceToSplit.resource.path)?.group;
@@ -242,7 +245,7 @@ export class TerminalEditorService extends Disposable implements ITerminalEditor
 		const instance = this._terminalInstanceService.createInstance(shellLaunchConfig, TerminalLocation.Editor);
 		const resource = this.resolveResource(instance);
 		if (resource) {
-			this._editorService.openEditor(
+			await this._editorService.openEditor(
 				{
 					resource: URI.revive(resource),
 					description: instance.description,
