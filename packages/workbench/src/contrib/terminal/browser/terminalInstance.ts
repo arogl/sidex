@@ -1195,7 +1195,7 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 				}
 				xterm.raw.options.windowsPty = processTraits.windowsPty;
 				// Enable reflow cursor to avoid prompt loss: https://github.com/microsoft/vscode/issues/274372
-				(xterm.raw.options as any).reflowCursorLine =
+				xterm.raw.options.reflowCursorLine =
 					processTraits?.windowsPty?.backend === 'conpty' &&
 					!!this._terminalConfigurationService.config.windowsUseConptyDll;
 			})
@@ -2552,8 +2552,8 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 		if (this.isDisposed) {
 			return;
 		}
-		const pixelWidth = (rawXterm as any).dimensions?.css.canvas.width;
-		const pixelHeight = (rawXterm as any).dimensions?.css.canvas.height;
+		const pixelWidth = rawXterm.dimensions?.css.canvas.width;
+		const pixelHeight = rawXterm.dimensions?.css.canvas.height;
 		const roundedPixelWidth = pixelWidth ? Math.round(pixelWidth) : undefined;
 		const roundedPixelHeight = pixelHeight ? Math.round(pixelHeight) : undefined;
 		await this._processManager.setDimensions(
