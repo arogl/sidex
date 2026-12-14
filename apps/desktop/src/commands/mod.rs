@@ -144,6 +144,7 @@ pub mod secrets;
     unused_imports
 )] // TODO(ratchet)
 pub mod settings;
+mod shell_integration;
 pub mod storage;
 pub mod syntax;
 #[allow(
