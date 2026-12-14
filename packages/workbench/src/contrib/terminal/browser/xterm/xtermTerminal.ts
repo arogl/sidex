@@ -3,98 +3,98 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type {
-	IBuffer,
-	ITerminalOptions,
-	ITheme,
-	Terminal as RawXtermTerminal,
-	LogLevel as XtermLogLevel,
-	IMarker as IXtermMarker
-} from '@xterm/xterm';
-import type { ISearchOptions, SearchAddon as SearchAddonType } from '@xterm/addon-search';
-import type { Unicode11Addon as Unicode11AddonType } from '@xterm/addon-unicode11';
-import type { ILigatureOptions, LigaturesAddon as LigaturesAddonType } from '@xterm/addon-ligatures';
-import type { WebglAddon as WebglAddonType } from '@xterm/addon-webgl';
-import type { SerializeAddon as SerializeAddonType } from '@xterm/addon-serialize';
-import type { ImageAddon as ImageAddonType } from '@xterm/addon-image';
-import type { ClipboardAddon as ClipboardAddonType, ClipboardSelectionType } from '@xterm/addon-clipboard';
 import * as dom from '@sidex/base/browser/dom.js';
-import { IXtermCore } from '../xterm-private.js';
-import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { IMouseWheelEvent, StandardWheelEvent } from '@sidex/base/browser/mouseEvent.js';
+import { MouseWheelClassifier } from '@sidex/base/browser/ui/scrollbar/scrollableElement.js';
+import { debounce } from '@sidex/base/common/decorators.js';
+import { Emitter, Event } from '@sidex/base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable } from '@sidex/base/common/lifecycle.js';
+import { clamp } from '@sidex/base/common/numbers.js';
+import { equals } from '@sidex/base/common/objects.js';
+import { isNumber } from '@sidex/base/common/types.js';
+import { URI } from '@sidex/base/common/uri.js';
+import { localize } from '@sidex/base/nls.js';
 import { IEditorOptions } from '@sidex/editor/common/config/editorOptions.js';
 import {
-	IShellIntegration,
-	ITerminalLogService,
-	TerminalSettingId,
-	type IDecorationAddon
-} from '@sidex/platform/terminal/common/terminal.js';
-import { ITerminalFont, ITerminalConfiguration } from '../../common/terminal.js';
-import {
-	IMarkTracker,
-	IInternalXtermTerminal,
-	IXtermTerminal,
-	IXtermColorProvider,
-	XtermTerminalConstants,
-	IXtermAttachToElementOptions,
-	IDetachedXtermTerminal,
-	ITerminalConfigurationService
-} from '../terminal.js';
+	AccessibilitySignal,
+	IAccessibilitySignalService
+} from '@sidex/platform/accessibilitySignal/browser/accessibilitySignalService.js';
+import { IClipboardService } from '@sidex/platform/clipboard/common/clipboardService.js';
+import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { IContextKey, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
+import { ILayoutService } from '@sidex/platform/layout/browser/layoutService.js';
 import { LogLevel } from '@sidex/platform/log/common/log.js';
 import { INotificationService } from '@sidex/platform/notification/common/notification.js';
-import { MarkNavigationAddon, ScrollPosition } from './markNavigationAddon.js';
-import { localize } from '@sidex/base/nls.js';
-import { IColorTheme, IThemeService } from '@sidex/platform/theme/common/themeService.js';
-import { PANEL_BACKGROUND } from '../../../../common/theme.js';
-import {
-	TERMINAL_FOREGROUND_COLOR,
-	TERMINAL_BACKGROUND_COLOR,
-	TERMINAL_CURSOR_FOREGROUND_COLOR,
-	TERMINAL_CURSOR_BACKGROUND_COLOR,
-	ansiColorIdentifiers,
-	TERMINAL_SELECTION_BACKGROUND_COLOR,
-	TERMINAL_FIND_MATCH_BACKGROUND_COLOR,
-	TERMINAL_FIND_MATCH_HIGHLIGHT_BACKGROUND_COLOR,
-	TERMINAL_FIND_MATCH_BORDER_COLOR,
-	TERMINAL_OVERVIEW_RULER_FIND_MATCH_FOREGROUND_COLOR,
-	TERMINAL_FIND_MATCH_HIGHLIGHT_BORDER_COLOR,
-	TERMINAL_OVERVIEW_RULER_CURSOR_FOREGROUND_COLOR,
-	TERMINAL_SELECTION_FOREGROUND_COLOR,
-	TERMINAL_INACTIVE_SELECTION_BACKGROUND_COLOR
-} from '../../common/terminalColorRegistry.js';
-import { ShellIntegrationAddon } from '@sidex/platform/terminal/common/xterm/shellIntegrationAddon.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
-import { DecorationAddon } from './decorationAddon.js';
+import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
 import {
 	ITerminalCapabilityStore,
 	ITerminalCommand,
 	TerminalCapability
 } from '@sidex/platform/terminal/common/capabilities/capabilities.js';
-import { Emitter, Event } from '@sidex/base/common/event.js';
-import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
-import { IContextKey, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
-import { TerminalContextKeys } from '../../common/terminalContextKey.js';
-import { IClipboardService } from '@sidex/platform/clipboard/common/clipboardService.js';
-import { debounce } from '@sidex/base/common/decorators.js';
-import { MouseWheelClassifier } from '@sidex/base/browser/ui/scrollbar/scrollableElement.js';
-import { IMouseWheelEvent, StandardWheelEvent } from '@sidex/base/browser/mouseEvent.js';
-import { ILayoutService } from '@sidex/platform/layout/browser/layoutService.js';
+import type { CommandDetectionCapability } from '@sidex/platform/terminal/common/capabilities/commandDetectionCapability.js';
 import {
-	AccessibilitySignal,
-	IAccessibilitySignalService
-} from '@sidex/platform/accessibilitySignal/browser/accessibilitySignalService.js';
+	type IDecorationAddon,
+	IShellIntegration,
+	ITerminalLogService,
+	TerminalSettingId
+} from '@sidex/platform/terminal/common/terminal.js';
+import { ShellIntegrationAddon } from '@sidex/platform/terminal/common/xterm/shellIntegrationAddon.js';
 import {
 	scrollbarSliderActiveBackground,
 	scrollbarSliderBackground,
 	scrollbarSliderHoverBackground
 } from '@sidex/platform/theme/common/colorRegistry.js';
-import { XtermAddonImporter } from './xtermAddonImporter.js';
-import { equals } from '@sidex/base/common/objects.js';
+import { IColorTheme, IThemeService } from '@sidex/platform/theme/common/themeService.js';
+import type { ClipboardAddon as ClipboardAddonType, ClipboardSelectionType } from '@xterm/addon-clipboard';
+import type { ImageAddon as ImageAddonType } from '@xterm/addon-image';
+import type { ILigatureOptions, LigaturesAddon as LigaturesAddonType } from '@xterm/addon-ligatures';
 import type { IProgressState } from '@xterm/addon-progress';
-import type { CommandDetectionCapability } from '@sidex/platform/terminal/common/capabilities/commandDetectionCapability.js';
-import { URI } from '@sidex/base/common/uri.js';
-import { isNumber } from '@sidex/base/common/types.js';
-import { clamp } from '@sidex/base/common/numbers.js';
+import type { ISearchOptions, SearchAddon as SearchAddonType } from '@xterm/addon-search';
+import type { SerializeAddon as SerializeAddonType } from '@xterm/addon-serialize';
+import type { Unicode11Addon as Unicode11AddonType } from '@xterm/addon-unicode11';
+import type { WebglAddon as WebglAddonType } from '@xterm/addon-webgl';
+import type {
+	IBuffer,
+	ITerminalOptions,
+	ITheme,
+	IMarker as IXtermMarker,
+	Terminal as RawXtermTerminal,
+	LogLevel as XtermLogLevel
+} from '@xterm/xterm';
+import { PANEL_BACKGROUND } from '../../../../common/theme.js';
+import { ITerminalConfiguration, ITerminalFont } from '../../common/terminal.js';
+import {
+	ansiColorIdentifiers,
+	TERMINAL_BACKGROUND_COLOR,
+	TERMINAL_CURSOR_BACKGROUND_COLOR,
+	TERMINAL_CURSOR_FOREGROUND_COLOR,
+	TERMINAL_FIND_MATCH_BACKGROUND_COLOR,
+	TERMINAL_FIND_MATCH_BORDER_COLOR,
+	TERMINAL_FIND_MATCH_HIGHLIGHT_BACKGROUND_COLOR,
+	TERMINAL_FIND_MATCH_HIGHLIGHT_BORDER_COLOR,
+	TERMINAL_FOREGROUND_COLOR,
+	TERMINAL_INACTIVE_SELECTION_BACKGROUND_COLOR,
+	TERMINAL_OVERVIEW_RULER_CURSOR_FOREGROUND_COLOR,
+	TERMINAL_OVERVIEW_RULER_FIND_MATCH_FOREGROUND_COLOR,
+	TERMINAL_SELECTION_BACKGROUND_COLOR,
+	TERMINAL_SELECTION_FOREGROUND_COLOR
+} from '../../common/terminalColorRegistry.js';
+import { TerminalContextKeys } from '../../common/terminalContextKey.js';
+import {
+	IDetachedXtermTerminal,
+	IInternalXtermTerminal,
+	IMarkTracker,
+	ITerminalConfigurationService,
+	IXtermAttachToElementOptions,
+	IXtermColorProvider,
+	IXtermTerminal,
+	XtermTerminalConstants
+} from '../terminal.js';
+import { IXtermCore } from '../xterm-private.js';
+import { DecorationAddon } from './decorationAddon.js';
+import { MarkNavigationAddon, ScrollPosition } from './markNavigationAddon.js';
+import { XtermAddonImporter } from './xtermAddonImporter.js';
 
 const enum RenderConstants {
 	SmoothScrollDuration = 125
@@ -758,16 +758,12 @@ export class XtermTerminal
 						this._onDidChangeFindResults.fire(results);
 					})
 				);
-				this._store.add(
-					(this._searchAddon as any).onBeforeSearch(() => {
-						this._onBeforeSearch.fire();
-					})
-				);
-				this._store.add(
-					(this._searchAddon as any).onAfterSearch(() => {
-						this._onAfterSearch.fire();
-					})
-				);
+				// Only newer versions of the search addon report when a search starts and ends.
+				const searchEvents = this._searchAddon as { onBeforeSearch?: Event<void>; onAfterSearch?: Event<void> };
+				if (searchEvents.onBeforeSearch && searchEvents.onAfterSearch) {
+					this._store.add(searchEvents.onBeforeSearch(() => this._onBeforeSearch.fire()));
+					this._store.add(searchEvents.onAfterSearch(() => this._onAfterSearch.fire()));
+				}
 				return this._searchAddon;
 			});
 		}
