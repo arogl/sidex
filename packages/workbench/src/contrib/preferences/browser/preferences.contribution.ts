@@ -8,10 +8,10 @@ import { Disposable, DisposableStore, MutableDisposable } from '@sidex/base/comm
 import { Schemas } from '@sidex/base/common/network.js';
 import { isBoolean, isObject, isString } from '@sidex/base/common/types.js';
 import { URI } from '@sidex/base/common/uri.js';
+import * as nls from '@sidex/base/nls.js';
 import { ICodeEditor, isCodeEditor } from '@sidex/editor/browser/editorBrowser.js';
 import { EditorContributionInstantiation, registerEditorContribution } from '@sidex/editor/browser/editorExtensions.js';
 import { Context as SuggestContext } from '@sidex/editor/contrib/suggest/browser/suggest.js';
-import * as nls from '@sidex/base/nls.js';
 import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
 import { Action2, MenuId, MenuRegistry, registerAction2 } from '@sidex/platform/actions/common/actions.js';
 import { CommandsRegistry, ICommandService } from '@sidex/platform/commands/common/commands.js';
@@ -20,7 +20,7 @@ import { ContextKeyExpr } from '@sidex/platform/contextkey/common/contextkey.js'
 import { InputFocusedContext, IsMacNativeContext } from '@sidex/platform/contextkey/common/contextkeys.js';
 import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
 import { IInstantiationService, ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { KeybindingWeight, KeybindingsRegistry } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
+import { KeybindingsRegistry, KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
 import { ILabelService } from '@sidex/platform/label/common/label.js';
 import { IListService } from '@sidex/platform/list/browser/listService.js';
 import { Registry } from '@sidex/platform/registry/common/platform.js';
@@ -36,11 +36,11 @@ import { resolveCommandsContext } from '../../../browser/parts/editor/editorComm
 import { RemoteNameContext, ResourceContextKey, WorkbenchStateContext } from '../../../common/contextkeys.js';
 import {
 	IWorkbenchContribution,
-	WorkbenchPhase,
-	registerWorkbenchContribution2
+	registerWorkbenchContribution2,
+	WorkbenchPhase
 } from '../../../common/contributions.js';
-import { EditorExtensions, IEditorFactoryRegistry, IEditorSerializer } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
+import { EditorExtensions, IEditorFactoryRegistry, IEditorSerializer } from '../../../common/editor.js';
 import { IEditorGroup, IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
@@ -63,11 +63,12 @@ import {
 import { ExplorerFolderContext, ExplorerRootContext } from '../../files/common/files.js';
 import {
 	CONTEXT_AI_SETTING_RESULTS_AVAILABLE,
+	CONTEXT_KEYBINDING_FOCUS,
 	CONTEXT_KEYBINDINGS_EDITOR,
 	CONTEXT_KEYBINDINGS_SEARCH_FOCUS,
 	CONTEXT_KEYBINDINGS_SEARCH_HAS_VALUE,
-	CONTEXT_KEYBINDING_FOCUS,
 	CONTEXT_SETTINGS_EDITOR,
+	CONTEXT_SETTINGS_FIRST_ROW_FOCUS,
 	CONTEXT_SETTINGS_JSON_EDITOR,
 	CONTEXT_SETTINGS_ROW_FOCUS,
 	CONTEXT_SETTINGS_SEARCH_FOCUS,
@@ -110,6 +111,9 @@ const SETTINGS_EDITOR_COMMAND_SEARCH = 'settings.action.search';
 
 const SETTINGS_EDITOR_COMMAND_FOCUS_FILE = 'settings.action.focusSettingsFile';
 const SETTINGS_EDITOR_COMMAND_FOCUS_SETTINGS_FROM_SEARCH = 'settings.action.focusSettingsFromSearch';
+const SETTINGS_EDITOR_COMMAND_SHOW_PREVIOUS_SEARCH = 'settings.action.showPreviousSearch';
+const SETTINGS_EDITOR_COMMAND_FOCUS_SETTINGS_FROM_SEARCH_ON_ENTER = 'settings.action.focusSettingsFromSearchOnEnter';
+const SETTINGS_EDITOR_COMMAND_FOCUS_SEARCH_FROM_SETTINGS = 'settings.action.focusSearchFromSettings';
 const SETTINGS_EDITOR_COMMAND_FOCUS_SETTINGS_LIST = 'settings.action.focusSettingsList';
 const SETTINGS_EDITOR_COMMAND_FOCUS_TOC = 'settings.action.focusTOC';
 const SETTINGS_EDITOR_COMMAND_FOCUS_CONTROL = 'settings.action.focusSettingControl';
@@ -824,18 +828,13 @@ class PreferencesActionsContribution extends Disposable implements IWorkbenchCon
 						super({
 							id: SETTINGS_EDITOR_COMMAND_FOCUS_FILE,
 							precondition: ContextKeyExpr.and(CONTEXT_SETTINGS_SEARCH_FOCUS, SuggestContext.Visible.toNegated()),
-							keybinding: {
-								primary: KeyCode.DownArrow,
-								weight: KeybindingWeight.EditorContrib,
-								when: null
-							},
 							title: nls.localize('settings.focusFile', 'Focus settings file')
 						});
 					}
 
 					run(accessor: ServicesAccessor): void {
 						const preferencesEditor = getPreferencesEditor(accessor);
-						preferencesEditor?.focusSettings();
+						preferencesEditor?.navigateSearchHistoryNextOrFocusSettings();
 					}
 				}
 			)
@@ -850,8 +849,8 @@ class PreferencesActionsContribution extends Disposable implements IWorkbenchCon
 							precondition: ContextKeyExpr.and(CONTEXT_SETTINGS_SEARCH_FOCUS, SuggestContext.Visible.toNegated()),
 							keybinding: {
 								primary: KeyCode.DownArrow,
-								weight: KeybindingWeight.WorkbenchContrib,
-								when: null
+								weight: KeybindingWeight.WorkbenchContrib + 1,
+								when: ContextKeyExpr.and(CONTEXT_SETTINGS_SEARCH_FOCUS, SuggestContext.Visible.toNegated())
 							},
 							title: nls.localize('settings.focusFile', 'Focus settings file')
 						});
@@ -859,7 +858,84 @@ class PreferencesActionsContribution extends Disposable implements IWorkbenchCon
 
 					run(accessor: ServicesAccessor): void {
 						const preferencesEditor = getPreferencesEditor(accessor);
-						preferencesEditor?.focusSettings();
+						preferencesEditor?.navigateSearchHistoryNextOrFocusSettings();
+					}
+				}
+			)
+		);
+
+		this._register(
+			registerAction2(
+				class extends Action2 {
+					constructor() {
+						super({
+							id: SETTINGS_EDITOR_COMMAND_SHOW_PREVIOUS_SEARCH,
+							precondition: ContextKeyExpr.and(CONTEXT_SETTINGS_SEARCH_FOCUS, SuggestContext.Visible.toNegated()),
+							keybinding: {
+								primary: KeyCode.UpArrow,
+								weight: KeybindingWeight.WorkbenchContrib + 1,
+								when: ContextKeyExpr.and(CONTEXT_SETTINGS_SEARCH_FOCUS, SuggestContext.Visible.toNegated())
+							},
+							title: nls.localize('settings.showPreviousSearch', 'Show Previous Search in Settings')
+						});
+					}
+
+					run(accessor: ServicesAccessor): void {
+						const preferencesEditor = getPreferencesEditor(accessor);
+						preferencesEditor?.navigateSearchHistoryPrevious();
+					}
+				}
+			)
+		);
+
+		this._register(
+			registerAction2(
+				class extends Action2 {
+					constructor() {
+						super({
+							id: SETTINGS_EDITOR_COMMAND_FOCUS_SETTINGS_FROM_SEARCH_ON_ENTER,
+							precondition: ContextKeyExpr.and(CONTEXT_SETTINGS_SEARCH_FOCUS, SuggestContext.Visible.toNegated()),
+							keybinding: {
+								primary: KeyCode.Enter,
+								weight: KeybindingWeight.WorkbenchContrib,
+								when: ContextKeyExpr.and(CONTEXT_SETTINGS_SEARCH_FOCUS, SuggestContext.Visible.toNegated())
+							},
+							title: nls.localize('settings.focusSettingsFromSearchOnEnter', 'Focus First Setting from Search')
+						});
+					}
+
+					run(accessor: ServicesAccessor): void {
+						const preferencesEditor = getPreferencesEditor(accessor);
+						preferencesEditor?.focusFirstSettingFromSearch();
+					}
+				}
+			)
+		);
+
+		this._register(
+			registerAction2(
+				class extends Action2 {
+					constructor() {
+						super({
+							id: SETTINGS_EDITOR_COMMAND_FOCUS_SEARCH_FROM_SETTINGS,
+							precondition: ContextKeyExpr.and(
+								CONTEXT_SETTINGS_EDITOR,
+								CONTEXT_SETTINGS_ROW_FOCUS,
+								CONTEXT_SETTINGS_FIRST_ROW_FOCUS
+							),
+							keybinding: {
+								primary: KeyCode.UpArrow,
+								// Win over the list's own `list.focusUp` command so the first row moves focus back to search.
+								weight: KeybindingWeight.WorkbenchContrib + 1,
+								when: null
+							},
+							title: nls.localize('settings.focusSearchFromSettings', 'Focus Settings Search from Settings')
+						});
+					}
+
+					run(accessor: ServicesAccessor): void {
+						const preferencesEditor = getPreferencesEditor(accessor);
+						preferencesEditor?.focusSearch();
 					}
 				}
 			)

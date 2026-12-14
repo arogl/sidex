@@ -76,6 +76,7 @@ import {
 	IWorkbenchConfigurationService
 } from '../../../services/configuration/common/configuration.js';
 import { IEditorGroup, IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
 import { IExtensionService } from '../../../services/extensions/common/extensions.js';
 import {
 	ALWAYS_SHOW_ADVANCED_SETTINGS_SETTING,
@@ -94,11 +95,13 @@ import { SettingsEditor2Input } from '../../../services/preferences/common/prefe
 import { nullRange, Settings2EditorModel } from '../../../services/preferences/common/preferencesModels.js';
 import { IUserDataProfileService } from '../../../services/userDataProfile/common/userDataProfile.js';
 import { IUserDataSyncWorkbenchService, SyncStatus } from '../../../services/userDataSync/common/userDataSync.js';
-import { SuggestEnabledInput } from '../../codeEditor/browser/suggestEnabledInput/suggestEnabledInput.js';
+import { SuggestEnabledInputWithHistory } from '../../codeEditor/browser/suggestEnabledInput/suggestEnabledInput.js';
 import {
 	ADVANCED_SETTING_TAG,
+	AGENTS_WINDOW_SETTING_TAG,
 	CONTEXT_AI_SETTING_RESULTS_AVAILABLE,
 	CONTEXT_SETTINGS_EDITOR,
+	CONTEXT_SETTINGS_FIRST_ROW_FOCUS,
 	CONTEXT_SETTINGS_ROW_FOCUS,
 	CONTEXT_SETTINGS_SEARCH_FOCUS,
 	CONTEXT_TOC_ROW_FOCUS,
@@ -176,9 +179,32 @@ export function createGroupIterator(group: SettingsTreeGroupElement): Iterable<I
 	});
 }
 
+/**
+ * Whether Settings search results are safe to focus from the search input.
+ * `searchPending` must be the boolean from {@link Delayer.isTriggered} (call the method —
+ * a bare method reference is always truthy and would incorrectly block focus forever).
+ */
+export function isSettingsSearchUpToDate(
+	searchPending: boolean,
+	renderedSearchQuery: string | undefined,
+	currentSearchValue: string
+): boolean {
+	return !searchPending && renderedSearchQuery === currentSearchValue.trim();
+}
+
 const $ = DOM.$;
 
 const searchBoxLabel = localize('SearchSettings.AriaLabel', 'Search settings');
+const searchBoxPlaceholderWithHistory = localize(
+	{
+		key: 'SearchSettings.PlaceholderWithHistory',
+		comment: [
+			'Placeholder for the settings search input hinting that the up and down arrow keys navigate the search history. The character inserted for {0} is \u21C5 to represent the up and down arrow keys.'
+		]
+	},
+	'Search settings ({0} for history)',
+	'\u21C5'
+);
 const SEARCH_TOC_BEHAVIOR_KEY = 'workbench.settings.settingsSearchTocBehavior';
 
 const SHOW_AI_RESULTS_ENABLED_LABEL = localize('showAiResultsEnabled', 'Show AI-recommended results');
@@ -256,7 +282,7 @@ export class SettingsEditor2 extends EditorPane {
 	private headerContainer!: HTMLElement;
 	private searchContainer: HTMLElement | null = null;
 	private bodyContainer!: HTMLElement;
-	private searchWidget!: SuggestEnabledInput;
+	private searchWidget!: SuggestEnabledInputWithHistory;
 	private countElement!: HTMLElement;
 	private controlsElement!: HTMLElement;
 	private settingsTargetsWidget!: SettingsTargetsWidget;
@@ -278,6 +304,13 @@ export class SettingsEditor2 extends EditorPane {
 	private searchInProgress: CancellationTokenSource | null = null;
 	private aiSearchPromise: CancelablePromise<void> | null = null;
 
+	/**
+	 * The trimmed query value that the currently rendered results reflect. Used to determine
+	 * whether the displayed results are up to date with the current search input value before
+	 * moving focus into the results.
+	 */
+	private renderedSearchQuery: string | undefined = '';
+
 	private showAiResultsAction: Action | null = null;
 
 	private searchInputDelayer: Delayer<void>;
@@ -295,6 +328,7 @@ export class SettingsEditor2 extends EditorPane {
 
 	private tocRowFocused: IContextKey<boolean>;
 	private settingRowFocused: IContextKey<boolean>;
+	private settingFirstRowFocused: IContextKey<boolean>;
 	private inSettingsEditorContextKey: IContextKey<boolean>;
 	private searchFocusContextKey: IContextKey<boolean>;
 	private aiResultsAvailable: IContextKey<boolean>;
@@ -319,6 +353,8 @@ export class SettingsEditor2 extends EditorPane {
 
 	private readonly DISMISSED_EXTENSION_SETTINGS_STORAGE_KEY = 'settingsEditor2.dismissedExtensionSettings';
 	private readonly DISMISSED_EXTENSION_SETTINGS_DELIMITER = '\t';
+
+	private readonly SEARCH_HISTORY_STORAGE_KEY = 'settingsEditor2.searchHistory';
 
 	private readonly inputChangeListener: MutableDisposable<IDisposable>;
 
@@ -364,6 +400,7 @@ export class SettingsEditor2 extends EditorPane {
 		this.searchFocusContextKey = CONTEXT_SETTINGS_SEARCH_FOCUS.bindTo(contextKeyService);
 		this.tocRowFocused = CONTEXT_TOC_ROW_FOCUS.bindTo(contextKeyService);
 		this.settingRowFocused = CONTEXT_SETTINGS_ROW_FOCUS.bindTo(contextKeyService);
+		this.settingFirstRowFocused = CONTEXT_SETTINGS_FIRST_ROW_FOCUS.bindTo(contextKeyService);
 		this.aiResultsAvailable = CONTEXT_AI_SETTING_RESULTS_AVAILABLE.bindTo(contextKeyService);
 
 		this.scheduledRefreshes = new Map<string, DisposableStore>();
@@ -419,7 +456,6 @@ export class SettingsEditor2 extends EditorPane {
 				}
 			})
 		);
-
 		this._register(
 			extensionManagementService.onDidInstallExtensions(() => {
 				this.refreshInstalledExtensionsList();
@@ -452,17 +488,10 @@ export class SettingsEditor2 extends EditorPane {
 		if (this.configurationService.getValue<boolean>(ALWAYS_SHOW_ADVANCED_SETTINGS_SETTING) ?? false) {
 			return true;
 		}
-		return this.viewState.tagFilters?.has(ADVANCED_SETTING_TAG) ?? false;
+		return !!this.viewState.tagFilters?.has(ADVANCED_SETTING_TAG);
 	}
 
-	/**
-	 * Determines whether a setting should be shown even when advanced settings are filtered out.
-	 * Returns true if:
-	 * - The setting is not tagged as advanced, OR
-	 * - The setting matches an ID filter (@id:settingKey), OR
-	 * - The setting key appears in the search query, OR
-	 * - The @hasPolicy filter is active (policy settings should always be shown when filtering by policy)
-	 */
+	/** Allows explicitly targeted settings to bypass the default advanced-settings filter. */
 	private shouldShowSetting(setting: ISetting): boolean {
 		if (!setting.tags?.includes(ADVANCED_SETTING_TAG)) {
 			return true;
@@ -783,6 +812,57 @@ export class SettingsEditor2 extends EditorPane {
 		this.tocTree.domFocus();
 	}
 
+	/**
+	 * Invoked when the user presses the down arrow while the search input is focused.
+	 * Navigates forward through the search history first; only once there are no more
+	 * recent history entries does focus move down into the settings results.
+	 */
+	navigateSearchHistoryNextOrFocusSettings(): void {
+		if (this.searchWidget.isNavigatingHistory()) {
+			this.searchWidget.showNextValue();
+		} else {
+			this.focusFirstSettingFromSearch();
+		}
+	}
+
+	/**
+	 * Invoked when the user presses the up arrow while the search input is focused.
+	 * Navigates backward through the search history.
+	 */
+	navigateSearchHistoryPrevious(): void {
+		this.searchWidget.showPreviousValue();
+	}
+
+	/**
+	 * Whether the currently rendered results reflect the current search input value.
+	 * Returns false while a search is still pending (debounced) or in progress, so that
+	 * focus is not moved into stale results.
+	 */
+	private isSearchUpToDate(): boolean {
+		return isSettingsSearchUpToDate(
+			this.searchInputDelayer.isTriggered(),
+			this.renderedSearchQuery,
+			this.searchWidget.getValue()
+		);
+	}
+
+	/**
+	 * Moves focus from the search input into the first settings result, but only when the
+	 * displayed results are up to date with the current search input. If the results are
+	 * stale (a search is still pending or in progress), this does nothing so that focus does
+	 * not land on results from a previous query.
+	 */
+	focusFirstSettingFromSearch(): void {
+		if (!this.isSearchUpToDate()) {
+			return;
+		}
+		this.focusSettings();
+	}
+
+	private updateSettingFirstRowFocusedContext(element: SettingsTreeElement | null): void {
+		this.settingFirstRowFocused.set(!!element && element === this.settingsTree.navigate().first());
+	}
+
 	showContextMenu(): void {
 		const focused = this.settingsTree.getFocus()[0];
 		const rowElement = this.focusedSettingDOMElement;
@@ -797,7 +877,7 @@ export class SettingsEditor2 extends EditorPane {
 		}
 
 		// Do not select all if the user is already searching.
-		(this.searchWidget as any).focus(selectAll && !this.searchInputDelayer.isTriggered);
+		this.searchWidget.focus(selectAll && !this.searchInputDelayer.isTriggered());
 	}
 
 	clearSearchResults(): void {
@@ -814,6 +894,16 @@ export class SettingsEditor2 extends EditorPane {
 		});
 
 		this.searchWidget.setValue(splitQuery.join(' '));
+	}
+
+	/**
+	 * Updates the search input placeholder so that it hints at history navigation
+	 * (up/down arrows) once the user has search history, similar to the keyboard
+	 * shortcuts editor.
+	 */
+	private updateSearchPlaceholder(): void {
+		const hasHistory = this.searchWidget.getHistory().length > 0;
+		this.searchWidget.setPlaceHolder(hasHistory ? searchBoxPlaceholderWithHistory : searchBoxLabel);
 	}
 
 	private updateInputAriaLabel() {
@@ -872,11 +962,12 @@ export class SettingsEditor2 extends EditorPane {
 		);
 
 		this.searchWidget = this._register(
-			this.instantiationService.createInstance(
-				SuggestEnabledInput,
-				`${SettingsEditor2.ID}.searchbox`,
-				this.searchContainer,
-				{
+			this.instantiationService.createInstance(SuggestEnabledInputWithHistory, {
+				id: `${SettingsEditor2.ID}.searchbox`,
+				parent: this.searchContainer,
+				ariaLabel: searchBoxLabel,
+				resourceHandle: 'settingseditor:searchinput' + SettingsEditor2.NUM_INSTANCES++,
+				suggestionProvider: {
 					triggerCharacters: ['@', ':'],
 					provideResults: (query: string) => {
 						// Based on testing, the trigger character is always at the end of the query.
@@ -905,23 +996,23 @@ export class SettingsEditor2 extends EditorPane {
 						return [];
 					}
 				},
-				searchBoxLabel,
-				'settingseditor:searchinput' + SettingsEditor2.NUM_INSTANCES++,
-				{
+				suggestOptions: {
 					placeholderText: searchBoxLabel,
 					focusContextKey: this.searchFocusContextKey,
 					styleOverrides: {
 						inputBorder: settingsTextInputBorder
 					}
 					// TODO: Aria-live
-				}
-			)
+				},
+				history: this.loadSearchHistory()
+			})
 		);
 		this._register(
 			this.searchWidget.onDidFocus(() => {
 				this._currentFocusContext = SettingsFocusContext.Search;
 			})
 		);
+		this.updateSearchPlaceholder();
 		this._register(
 			this.searchWidget.onInputDidChange(() => {
 				const searchVal = this.searchWidget.getValue();
@@ -1420,6 +1511,7 @@ export class SettingsEditor2 extends EditorPane {
 					if (this.treeFocusedElement) {
 						this.treeFocusedElement.tabbable = true;
 					}
+					this.updateSettingFirstRowFocusedContext(this.treeFocusedElement);
 				}
 			})
 		);
@@ -1427,6 +1519,7 @@ export class SettingsEditor2 extends EditorPane {
 		this._register(
 			this.settingsTree.onDidBlur(() => {
 				this.settingRowFocused.set(false);
+				this.settingFirstRowFocused.set(false);
 				// Clear out the focused element, otherwise it could be
 				// out of date during the next onDidFocus event.
 				this.treeFocusedElement = null;
@@ -1437,6 +1530,7 @@ export class SettingsEditor2 extends EditorPane {
 		this._register(
 			this.settingsTree.onDidChangeFocus(e => {
 				const element = e.elements[0];
+				this.updateSettingFirstRowFocusedContext(element ?? null);
 				if (this.treeFocusedElement === element) {
 					return;
 				}
@@ -2060,7 +2154,7 @@ export class SettingsEditor2 extends EditorPane {
 		if (
 			this.isVisible() &&
 			this.settingsTree.hasElement(element) &&
-			(!element.setting.deprecationMessage || element.isConfigured)
+			(!element.setting.deprecationMessage || element.setting.deprecationMessageShowInSettings || element.isConfigured)
 		) {
 			this.settingsTree.rerender(element);
 		}
@@ -2100,7 +2194,42 @@ export class SettingsEditor2 extends EditorPane {
 
 		const query = this.searchWidget.getValue().trim();
 		this.viewState.query = query;
+		if (query) {
+			this.searchWidget.addToHistory();
+			this.updateSearchPlaceholder();
+			this.saveSearchHistory();
+		}
 		await this.triggerSearch(query.replace(/\u203A/g, ' '), expandResults);
+	}
+
+	private loadSearchHistory(): string[] {
+		const raw = this.storageService.get(this.SEARCH_HISTORY_STORAGE_KEY, StorageScope.PROFILE);
+		if (!raw) {
+			return [];
+		}
+		try {
+			const parsed = JSON.parse(raw);
+			return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [];
+		} catch {
+			return [];
+		}
+	}
+
+	private saveSearchHistory(): void {
+		if (!this.searchWidget) {
+			return;
+		}
+		const history = this.searchWidget.getHistory();
+		if (history.length) {
+			this.storageService.store(
+				this.SEARCH_HISTORY_STORAGE_KEY,
+				JSON.stringify(history),
+				StorageScope.PROFILE,
+				StorageTarget.MACHINE
+			);
+		} else {
+			this.storageService.remove(this.SEARCH_HISTORY_STORAGE_KEY, StorageScope.PROFILE);
+		}
 	}
 
 	private parseSettingFromJSON(query: string): string | null {
@@ -2130,7 +2259,7 @@ export class SettingsEditor2 extends EditorPane {
 
 	private async triggerSearch(query: string, expandResults: boolean): Promise<void> {
 		const progressRunner = this.editorProgressService.show(true, 800);
-		const showAdvanced = this.viewState.tagFilters?.has(ADVANCED_SETTING_TAG);
+		const showAdvanced = this.canShowAdvancedSettings();
 		this.viewState.tagFilters = new Set<string>();
 		this.viewState.extensionFilters = new Set<string>();
 		this.viewState.featureFilters = new Set<string>();
@@ -2146,7 +2275,7 @@ export class SettingsEditor2 extends EditorPane {
 			this.viewState.languageFilter = parsedQuery.languageFilter;
 		}
 
-		if (showAdvanced !== this.viewState.tagFilters?.has(ADVANCED_SETTING_TAG)) {
+		if (showAdvanced !== this.canShowAdvancedSettings()) {
 			await this.onConfigUpdate();
 		}
 
@@ -2180,6 +2309,7 @@ export class SettingsEditor2 extends EditorPane {
 				this.viewState.categoryFilter = undefined;
 			}
 			this.tocTreeModel.currentSearchModel = this.searchResultModel;
+			this.renderedSearchQuery = this.viewState.query;
 
 			if (this.searchResultModel) {
 				// Added a filter model
@@ -2312,6 +2442,7 @@ export class SettingsEditor2 extends EditorPane {
 
 	private onDidFinishSearch(expandResults: boolean, progressRunner: IProgressRunner | undefined): void {
 		this.tocTreeModel.currentSearchModel = this.searchResultModel;
+		this.renderedSearchQuery = this.viewState.query;
 		if (expandResults) {
 			this.tocTree.setFocus([]);
 			this.viewState.categoryFilter = undefined;
@@ -2578,6 +2709,7 @@ export class SettingsEditor2 extends EditorPane {
 	}
 
 	protected override saveState(): void {
+		this.saveSearchHistory();
 		if (this.isVisible()) {
 			const searchQuery = this.searchWidget.getValue().trim();
 			const target = this.settingsTargetsWidget.settingsTarget as SettingsTarget;
