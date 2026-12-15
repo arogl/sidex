@@ -3,22 +3,23 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import {
-	EditorContributionInstantiation as _EditorContributionInstantiation,
-	registerEditorContribution as _registerEditorContribution
-} from '../../../browser/editorExtensions.js';
-import {
-	ToggleStickyScroll,
-	FocusStickyScroll,
-	SelectEditor,
-	SelectPreviousStickyScrollLine,
-	SelectNextStickyScrollLine,
-	GoToStickyScrollLine
-} from './stickyScrollActions.js';
-import { StickyScrollController as _StickyScrollController } from './stickyScrollController.js';
 import { registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { EditorContributionInstantiation, registerEditorContribution } from '../../../browser/editorExtensions.js';
+import {
+	FocusStickyScroll,
+	GoToStickyScrollLine,
+	SelectEditor,
+	SelectNextStickyScrollLine,
+	SelectPreviousStickyScrollLine,
+	ToggleStickyScroll
+} from './stickyScrollActions.js';
+import { StickyScrollController } from './stickyScrollController.js';
 
-// registerEditorContribution(StickyScrollController.ID, StickyScrollController, EditorContributionInstantiation.AfterFirstRender); // DISABLED for performance
+registerEditorContribution(
+	StickyScrollController.ID,
+	StickyScrollController,
+	EditorContributionInstantiation.AfterFirstRender
+);
 registerAction2(ToggleStickyScroll);
 registerAction2(FocusStickyScroll);
 registerAction2(SelectPreviousStickyScrollLine);
