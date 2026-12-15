@@ -3,17 +3,18 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { ProgressOptions } from 'vscode';
-import { MainThreadProgressShape, ExtHostProgressShape, MainContext } from './extHost.protocol.js';
-import { ProgressLocation } from './extHostTypeConverters.js';
-import { Progress, IProgressStep } from '@sidex/platform/progress/common/progress.js';
-import { CancellationTokenSource, CancellationToken } from '@sidex/base/common/cancellation.js';
+import { CancellationToken, CancellationTokenSource } from '@sidex/base/common/cancellation.js';
 import { throttle } from '@sidex/base/common/decorators.js';
-import { IExtensionDescription } from '@sidex/platform/extensions/common/extensions.js';
 import { onUnexpectedExternalError } from '@sidex/base/common/errors.js';
-import { INotificationSource } from '@sidex/platform/notification/common/notification.js';
+import { IExtensionDescription } from '@sidex/platform/extensions/common/extensions.js';
 import { createDecorator } from '@sidex/platform/instantiation/common/instantiation.js';
+import { INotificationSource } from '@sidex/platform/notification/common/notification.js';
+import { NotificationTelemetryId } from '@sidex/platform/notification/common/notificationTelemetry.js';
+import { Progress } from '@sidex/platform/progress/common/progress.js';
+import { ProgressOptions } from 'vscode';
+import { ExtHostProgressShape, IProgressStepDto, MainContext, MainThreadProgressShape } from './extHost.protocol.js';
 import { IExtHostRpcService } from './extHostRpcService.js';
+import { ProgressLocation } from './extHostTypeConverters.js';
 
 export interface IExtHostProgress extends ExtHostProgress {}
 export const IExtHostProgress = createDecorator<IExtHostProgress>('IExtHostProgress');
@@ -32,7 +33,7 @@ export class ExtHostProgress implements ExtHostProgressShape {
 	async withProgress<R>(
 		extension: IExtensionDescription,
 		options: ProgressOptions,
-		task: (progress: Progress<IProgressStep>, token: CancellationToken) => Thenable<R>
+		task: (progress: Progress<IProgressStepDto>, token: CancellationToken) => Thenable<R>
 	): Promise<R> {
 		const handle = this._handles++;
 		const { title, location, cancellable } = options;
@@ -51,20 +52,25 @@ export class ExtHostProgress implements ExtHostProgressShape {
 	async withProgressFromSource<R>(
 		source: string | INotificationSource,
 		options: ProgressOptions,
-		task: (progress: Progress<IProgressStep>, token: CancellationToken) => Thenable<R>
+		task: (progress: Progress<IProgressStepDto>, token: CancellationToken) => Thenable<R>,
+		telemetryId?: NotificationTelemetryId
 	): Promise<R> {
 		const handle = this._handles++;
 		const { title, location, cancellable } = options;
 
 		this._proxy
-			.$startProgress(handle, { location: ProgressLocation.from(location), title, source, cancellable }, undefined)
+			.$startProgress(
+				handle,
+				{ location: ProgressLocation.from(location), title, source, cancellable, telemetryId },
+				undefined
+			)
 			.catch(onUnexpectedExternalError);
 		return this._withProgress(handle, task, !!cancellable);
 	}
 
 	private _withProgress<R>(
 		handle: number,
-		task: (progress: Progress<IProgressStep>, token: CancellationToken) => Thenable<R>,
+		task: (progress: Progress<IProgressStepDto>, token: CancellationToken) => Thenable<R>,
 		cancellable: boolean
 	): Thenable<R> {
 		let source: CancellationTokenSource | undefined;
@@ -92,8 +98,8 @@ export class ExtHostProgress implements ExtHostProgressShape {
 		}
 
 		p.then(
-			_result => progressEnd(handle),
-			_err => progressEnd(handle)
+			result => progressEnd(handle),
+			err => progressEnd(handle)
 		);
 		return p;
 	}
@@ -107,7 +113,7 @@ export class ExtHostProgress implements ExtHostProgressShape {
 	}
 }
 
-function mergeProgress(result: IProgressStep, currentValue: IProgressStep): IProgressStep {
+function mergeProgress(result: IProgressStepDto, currentValue: IProgressStepDto): IProgressStepDto {
 	result.message = currentValue.message;
 	if (typeof currentValue.increment === 'number') {
 		if (typeof result.increment === 'number') {
@@ -120,7 +126,7 @@ function mergeProgress(result: IProgressStep, currentValue: IProgressStep): IPro
 	return result;
 }
 
-class ProgressCallback extends Progress<IProgressStep> {
+class ProgressCallback extends Progress<IProgressStepDto> {
 	constructor(
 		private _proxy: MainThreadProgressShape,
 		private _handle: number
@@ -130,10 +136,10 @@ class ProgressCallback extends Progress<IProgressStep> {
 
 	@throttle(
 		100,
-		(result: IProgressStep, currentValue: IProgressStep) => mergeProgress(result, currentValue),
+		(result: IProgressStepDto, currentValue: IProgressStepDto) => mergeProgress(result, currentValue),
 		() => Object.create(null)
 	)
-	throttledReport(p: IProgressStep): void {
-		this._proxy.$progressReport(this._handle, { ...p, message: p.message?.toString() });
+	throttledReport(p: IProgressStepDto): void {
+		this._proxy.$progressReport(this._handle, p);
 	}
 }

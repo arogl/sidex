@@ -52,6 +52,7 @@ import * as files from '@sidex/platform/files/common/files.js';
 import { ResourceLabelFormatter } from '@sidex/platform/label/common/label.js';
 import { ILoggerOptions, ILoggerResource, LogLevel } from '@sidex/platform/log/common/log.js';
 import { IMarkerData } from '@sidex/platform/markers/common/markers.js';
+import { NotificationTelemetryId } from '@sidex/platform/notification/common/notificationTelemetry.js';
 import { IProgressOptions, IProgressStep } from '@sidex/platform/progress/common/progress.js';
 import * as quickInput from '@sidex/platform/quickinput/common/quickInput.js';
 import { IRemoteConnectionData, TunnelDescription } from '@sidex/platform/remote/common/remoteAuthorityResolver.js';
@@ -890,13 +891,19 @@ export interface MainThreadOutputServiceShape extends IDisposable {
 	$dispose(channelId: string): Promise<void>;
 }
 
+export interface IProgressOptionsDto
+	extends Omit<IProgressOptions, 'title' | 'legacyExtensionLinkParsing' | 'telemetry'> {
+	readonly title?: string;
+	readonly telemetryId?: NotificationTelemetryId;
+}
+
+export interface IProgressStepDto extends Omit<IProgressStep, 'message'> {
+	message?: string;
+}
+
 export interface MainThreadProgressShape extends IDisposable {
-	$startProgress(
-		handle: number,
-		options: Omit<IProgressOptions, 'title'> & { readonly title?: string },
-		extensionId?: string
-	): Promise<void>;
-	$progressReport(handle: number, message: Omit<IProgressStep, 'message'> & { readonly message?: string }): void;
+	$startProgress(handle: number, options: IProgressOptionsDto, extensionId?: string): Promise<void>;
+	$progressReport(handle: number, message: IProgressStepDto): void;
 	$progressEnd(handle: number): void;
 }
 
