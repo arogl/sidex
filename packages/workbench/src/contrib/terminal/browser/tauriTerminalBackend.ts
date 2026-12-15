@@ -3,36 +3,45 @@
  *  Bridges VSCode's terminal infrastructure to Tauri's PTY commands.
  *--------------------------------------------------------------------------------------------*/
 
+import { Codicon } from '@sidex/base/common/codicons.js';
 import { Emitter } from '@sidex/base/common/event.js';
 import { Disposable } from '@sidex/base/common/lifecycle.js';
+import type { IProcessEnvironment } from '@sidex/base/common/platform.js';
 import { isMacintosh, isWindows, OperatingSystem } from '@sidex/base/common/platform.js';
-import { Registry } from '@sidex/platform/registry/common/platform.js';
-import { Codicon } from '@sidex/base/common/codicons.js';
 import { ThemeIcon } from '@sidex/base/common/themables.js';
+import { URI } from '@sidex/base/common/uri.js';
+import { ICommandService } from '@sidex/platform/commands/common/commands.js';
+import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
+import { Registry } from '@sidex/platform/registry/common/platform.js';
 import {
 	IProcessDataEvent,
 	IProcessProperty,
+	IProcessPropertyMap,
 	IProcessReadyEvent,
+	IPtyHostLatencyMeasurement,
 	IShellLaunchConfig,
 	ITerminalBackend,
+	ITerminalBackendRegistry,
 	ITerminalChildProcess,
 	ITerminalLaunchError,
+	ITerminalLaunchResult,
+	ITerminalProcessOptions,
 	ITerminalProfile,
-	ITerminalBackendRegistry,
-	TerminalExtensions,
-	IPtyHostLatencyMeasurement,
 	ITerminalsLayoutInfo,
 	ITerminalsLayoutInfoById,
-	ITerminalProcessOptions,
-	TitleEventSource,
-	TerminalIcon,
 	ProcessPropertyType,
-	IProcessPropertyMap,
-	ITerminalLaunchResult
+	TerminalExtensions,
+	TerminalIcon,
+	TitleEventSource
 } from '@sidex/platform/terminal/common/terminal.js';
 import type { IProcessDetails } from '@sidex/platform/terminal/common/terminalProcess.js';
-import type { IProcessEnvironment } from '@sidex/base/common/platform.js';
-import { IWorkbenchContribution } from '../../../common/contributions.js';
+import {
+	IWorkbenchContribution,
+	registerWorkbenchContribution2,
+	WorkbenchPhase
+} from '../../../common/contributions.js';
+import { ITerminalLinkProviderService } from '../../terminalContrib/links/browser/links.js';
 import {
 	ITerminalExternalLinkProvider,
 	ITerminalInstance,
@@ -40,12 +49,6 @@ import {
 	ITerminalLink,
 	ITerminalService
 } from './terminal.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
-import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
-import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
-import { ITerminalLinkProviderService } from '../../terminalContrib/links/browser/links.js';
-import { ICommandService } from '@sidex/platform/commands/common/commands.js';
-import { URI } from '@sidex/base/common/uri.js';
 
 let _invoke: ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | undefined;
 let _listen: ((event: string, handler: (event: { payload: unknown }) => void) => Promise<() => void>) | undefined;
@@ -122,7 +125,8 @@ class TauriPty extends Disposable implements ITerminalChildProcess {
 		private readonly _cwd: string,
 		private _cols: number,
 		private _rows: number,
-		private readonly _env?: IProcessEnvironment
+		private readonly _env?: IProcessEnvironment,
+		private readonly _shellIntegration?: ITerminalProcessOptions['shellIntegration']
 	) {
 		super();
 		this.id = nextPtyId++;
@@ -238,7 +242,9 @@ class TauriPty extends Disposable implements ITerminalChildProcess {
 				cwd: this._cwd || null,
 				env: Object.keys(envToPass).length > 0 ? envToPass : null,
 				cols: this._cols,
-				rows: this._rows
+				rows: this._rows,
+				shellIntegration: !!this._shellIntegration?.enabled && !this._shellLaunchConfig.ignoreShellIntegration,
+				nonce: this._shellIntegration?.nonce ?? null
 			})) as number;
 			this._backendId = backendId;
 
@@ -419,7 +425,7 @@ class TauriTerminalBackend extends Disposable implements ITerminalBackend {
 		rows: number,
 		_unicodeVersion: '6' | '11',
 		_env: IProcessEnvironment,
-		_options: ITerminalProcessOptions,
+		options: ITerminalProcessOptions,
 		_shouldPersist: boolean
 	): Promise<ITerminalChildProcess> {
 		if (!shellLaunchConfig.executable) {
@@ -431,7 +437,7 @@ class TauriTerminalBackend extends Disposable implements ITerminalBackend {
 			const env = await this.getEnvironment();
 			resolvedCwd = env['HOME'] || '/';
 		}
-		return new TauriPty(shellLaunchConfig, resolvedCwd, cols, rows, _env);
+		return new TauriPty(shellLaunchConfig, resolvedCwd, cols, rows, _env, options.shellIntegration);
 	}
 
 	async attachToProcess(_id: number): Promise<ITerminalChildProcess | undefined> {

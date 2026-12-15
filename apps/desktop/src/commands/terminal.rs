@@ -1,3 +1,4 @@
+use super::shell_integration::{injection, prepare_zsh_dir, Injection};
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -282,6 +283,31 @@ fn resolve_git_bash() -> Option<String> {
         .map(|path| path.to_string_lossy().to_string())
 }
 
+fn default_shell_args(shell_path: &str) -> Vec<String> {
+    let name = std::path::Path::new(shell_path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    match name {
+        "zsh" | "bash" | "sh" | "fish" => vec!["-l".to_string()],
+        _ => Vec::new(),
+    }
+}
+
+fn shell_injection(app: &AppHandle, shell_path: &str, args: &[String]) -> Option<Injection> {
+    let scripts = app.path().resource_dir().ok()?.join("shell-integration");
+    if !scripts.is_dir() {
+        return None;
+    }
+    let zsh_dir = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join("zsh-shell-integration"))
+        .filter(|dir| prepare_zsh_dir(&scripts, dir).is_ok());
+    injection(shell_path, args, &scripts, zsh_dir.as_deref())
+}
+
 #[tauri::command]
 #[allow(
     clippy::too_many_lines,
@@ -297,6 +323,8 @@ pub fn terminal_spawn(
     env: Option<HashMap<String, String>>,
     cols: Option<u16>,
     rows: Option<u16>,
+    shell_integration: Option<bool>,
+    nonce: Option<String>,
 ) -> Result<u32, String> {
     let pty_system = native_pty_system();
 
@@ -348,6 +376,8 @@ pub fn terminal_spawn(
                         env,
                         cols,
                         rows,
+                        shell_integration,
+                        nonce,
                     );
                 }
             }
@@ -357,23 +387,16 @@ pub fn terminal_spawn(
         }
     }
 
-    let mut cmd = CommandBuilder::new(&shell_path);
-
-    if let Some(ref shell_args) = args {
-        for arg in shell_args {
-            cmd.arg(arg);
-        }
+    let shell_args = args.unwrap_or_else(|| default_shell_args(&shell_path));
+    let injected = if shell_integration.unwrap_or(false) {
+        shell_injection(&app, &shell_path, &shell_args)
     } else {
-        let shell_basename = std::path::Path::new(&shell_path)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("");
-        match shell_basename {
-            "zsh" | "bash" | "sh" | "fish" => {
-                cmd.arg("-l");
-            }
-            _ => {}
-        }
+        None
+    };
+
+    let mut cmd = CommandBuilder::new(&shell_path);
+    for arg in injected.as_ref().map_or(&shell_args, |i| &i.args) {
+        cmd.arg(arg);
     }
 
     cmd.env("TERM", "xterm-256color");
@@ -434,6 +457,25 @@ pub fn terminal_spawn(
     // Runs last so it also covers the env map the frontend sends, which is built
     // from this process' own environment.
     drop_session_scoped_env(&mut cmd);
+
+    // Set after the cleanup above, which removes these names when they were
+    // inherited from a previous session.
+    if let Some(injected) = injected {
+        // zsh reads the user's own startup files from here.
+        let user_zdotdir = cmd
+            .get_env("ZDOTDIR")
+            .map(std::ffi::OsStr::to_os_string)
+            .or_else(|| home_dir_string().map(Into::into));
+        if let Some(dir) = user_zdotdir {
+            cmd.env("USER_ZDOTDIR", dir);
+        }
+        for (key, value) in injected.env {
+            cmd.env(key, value);
+        }
+        if let Some(nonce) = nonce {
+            cmd.env("VSCODE_NONCE", nonce);
+        }
+    }
 
     let child = pair
         .slave
