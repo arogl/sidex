@@ -3,18 +3,27 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { IMarkerData } from '@sidex/platform/markers/common/markers.js';
-import { URI, UriComponents } from '@sidex/base/common/uri.js';
-import type * as vscode from 'vscode';
-import { MainContext, MainThreadDiagnosticsShape, ExtHostDiagnosticsShape, IMainContext } from './extHost.protocol.js';
-
-import * as converter from './extHostTypeConverters.js';
-import { Event, Emitter, DebounceEmitter } from '@sidex/base/common/event.js';
-import { ILogService } from '@sidex/platform/log/common/log.js';
+import { coalesce } from '@sidex/base/common/arrays.js';
+import { DebounceEmitter, Emitter, Event } from '@sidex/base/common/event.js';
 import { ResourceMap } from '@sidex/base/common/map.js';
+import { IExtUri } from '@sidex/base/common/resources.js';
+import { URI, UriComponents } from '@sidex/base/common/uri.js';
+import { localize } from '@sidex/base/nls.js';
 import { ExtensionIdentifier } from '@sidex/platform/extensions/common/extensions.js';
-import { IExtHostFileSystemInfo } from './extHostFileSystemInfo.js';
+import { ILogService } from '@sidex/platform/log/common/log.js';
+import { IMarkerData, MarkerSeverity } from '@sidex/platform/markers/common/markers.js';
+import type * as vscode from 'vscode';
+import {
+	ExtHostDiagnosticsShape,
+	IMainContext,
+	IMarkerChange,
+	MainContext,
+	MainThreadDiagnosticsShape
+} from './extHost.protocol.js';
 import { ExtHostDocumentsAndEditors } from './extHostDocumentsAndEditors.js';
+import { IExtHostFileSystemInfo } from './extHostFileSystemInfo.js';
+import * as converter from './extHostTypeConverters.js';
+import { DiagnosticSeverity } from './extHostTypes.js';
 
 export class DiagnosticCollection implements vscode.DiagnosticCollection {
 	readonly #proxy: MainThreadDiagnosticsShape | undefined;
@@ -26,13 +35,14 @@ export class DiagnosticCollection implements vscode.DiagnosticCollection {
 	constructor(
 		private readonly _name: string,
 		private readonly _owner: string,
-		_maxDiagnosticsTotal: number,
-		_maxDiagnosticsPerFile: number,
+		private readonly _maxDiagnosticsTotal: number,
+		private readonly _maxDiagnosticsPerFile: number,
 		private readonly _modelVersionIdProvider: (uri: URI) => number | undefined,
-		extUri: { getComparisonKey(uri: URI): string },
+		extUri: IExtUri,
 		proxy: MainThreadDiagnosticsShape | undefined,
 		onDidChangeDiagnostics: Emitter<readonly vscode.Uri[]>
 	) {
+		this._maxDiagnosticsTotal = Math.max(_maxDiagnosticsPerFile, _maxDiagnosticsTotal);
 		this.#data = new ResourceMap(uri => extUri.getComparisonKey(uri));
 		this.#proxy = proxy;
 		this.#onDidChangeDiagnostics = onDidChangeDiagnostics;
@@ -59,46 +69,126 @@ export class DiagnosticCollection implements vscode.DiagnosticCollection {
 		diagnostics?: ReadonlyArray<vscode.Diagnostic>
 	) {
 		if (!first) {
+			// this set-call is a clear-call
 			this.clear();
 			return;
 		}
+
+		// the actual implementation for #set
+
 		this._checkDisposed();
+		let toSync: vscode.Uri[] = [];
 
 		if (URI.isUri(first)) {
 			if (!diagnostics) {
+				// remove this entry
 				this.delete(first);
 				return;
 			}
-			this.#data.set(first, [...diagnostics]);
-			this.#onDidChangeDiagnostics.fire([first]);
-			if (this.#proxy) {
-				const marker = diagnostics.map(d => ({
-					...converter.Diagnostic.from(d),
-					modelVersionId: this._modelVersionIdProvider(first)
-				}));
-				this.#proxy.$changeMany(this._owner, [[first, marker]]);
-			}
+
+			// update single row
+			this.#data.set(first, coalesce(diagnostics));
+			toSync = [first];
 		} else if (Array.isArray(first)) {
-			const uris: vscode.Uri[] = [];
-			for (const [uri, diags] of first) {
-				this.#data.set(uri, diags ? [...diags] : []);
-				uris.push(uri);
-			}
-			this.#onDidChangeDiagnostics.fire(uris);
-			if (this.#proxy) {
-				const entries: [URI, IMarkerData[]][] = uris.map(uri => {
-					const diags = this.#data.get(uri) || [];
-					return [
-						uri,
-						diags.map(d => ({
-							...converter.Diagnostic.from(d),
-							modelVersionId: this._modelVersionIdProvider(uri)
-						}))
-					];
-				});
-				this.#proxy.$changeMany(this._owner, entries);
+			// update many rows
+			toSync = [];
+			let lastUri: vscode.Uri | undefined;
+
+			// ensure stable-sort
+			first = [...first].sort(DiagnosticCollection._compareIndexedTuplesByUri);
+
+			for (const tuple of first) {
+				const [uri, diagnostics] = tuple;
+				if (!lastUri || uri.toString() !== lastUri.toString()) {
+					if (lastUri && this.#data.get(lastUri)!.length === 0) {
+						this.#data.delete(lastUri);
+					}
+					lastUri = uri;
+					toSync.push(uri);
+					this.#data.set(uri, []);
+				}
+
+				if (!diagnostics) {
+					// [Uri, undefined] means clear this
+					const currentDiagnostics = this.#data.get(uri);
+					if (currentDiagnostics) {
+						currentDiagnostics.length = 0;
+					}
+				} else {
+					const currentDiagnostics = this.#data.get(uri);
+					currentDiagnostics?.push(...coalesce(diagnostics));
+				}
 			}
 		}
+
+		// send event for extensions
+		this.#onDidChangeDiagnostics.fire(toSync);
+
+		// compute change and send to main side
+		if (!this.#proxy) {
+			return;
+		}
+		const entries: IMarkerChange[] = [];
+		let totalMarkerCount = 0;
+		for (const uri of toSync) {
+			let marker: IMarkerData[] = [];
+			let isTruncated = false;
+			const diagnostics = this.#data.get(uri);
+			if (diagnostics) {
+				// no more than N diagnostics per file
+				if (diagnostics.length > this._maxDiagnosticsPerFile) {
+					isTruncated = true;
+					marker = [];
+					const order = [
+						DiagnosticSeverity.Error,
+						DiagnosticSeverity.Warning,
+						DiagnosticSeverity.Information,
+						DiagnosticSeverity.Hint
+					];
+					orderLoop: for (let i = 0; i < 4; i++) {
+						for (const diagnostic of diagnostics) {
+							if (diagnostic.severity === order[i]) {
+								const len = marker.push({
+									...converter.Diagnostic.from(diagnostic),
+									modelVersionId: this._modelVersionIdProvider(uri)
+								});
+								if (len === this._maxDiagnosticsPerFile) {
+									break orderLoop;
+								}
+							}
+						}
+					}
+
+					// add 'signal' marker for showing omitted errors/warnings
+					marker.push({
+						severity: MarkerSeverity.Info,
+						message: localize(
+							{ key: 'limitHit', comment: ['amount of errors/warning skipped due to limits'] },
+							'Not showing {0} further errors and warnings.',
+							diagnostics.length - this._maxDiagnosticsPerFile
+						),
+						startLineNumber: marker[marker.length - 1].startLineNumber,
+						startColumn: marker[marker.length - 1].startColumn,
+						endLineNumber: marker[marker.length - 1].endLineNumber,
+						endColumn: marker[marker.length - 1].endColumn
+					});
+				} else {
+					marker = diagnostics.map(diag => ({
+						...converter.Diagnostic.from(diag),
+						modelVersionId: this._modelVersionIdProvider(uri)
+					}));
+				}
+			}
+
+			entries.push([uri, marker, isTruncated]);
+
+			totalMarkerCount += marker.length;
+			if (totalMarkerCount > this._maxDiagnosticsTotal) {
+				// ignore markers that are above the limit
+				break;
+			}
+		}
+		this.#proxy.$changeMany(this._owner, entries);
 	}
 
 	delete(uri: vscode.Uri): void {
@@ -135,7 +225,10 @@ export class DiagnosticCollection implements vscode.DiagnosticCollection {
 	get(uri: URI): ReadonlyArray<vscode.Diagnostic> {
 		this._checkDisposed();
 		const result = this.#data.get(uri);
-		return Array.isArray(result) ? Object.freeze(result.slice(0)) : [];
+		if (Array.isArray(result)) {
+			return Object.freeze(result.slice(0));
+		}
+		return [];
 	}
 
 	has(uri: URI): boolean {
@@ -146,6 +239,19 @@ export class DiagnosticCollection implements vscode.DiagnosticCollection {
 	private _checkDisposed() {
 		if (this._isDisposed) {
 			throw new Error('illegal state - object is disposed');
+		}
+	}
+
+	private static _compareIndexedTuplesByUri(
+		a: [vscode.Uri, readonly vscode.Diagnostic[]],
+		b: [vscode.Uri, readonly vscode.Diagnostic[]]
+	): number {
+		if (a[0].toString() < b[0].toString()) {
+			return -1;
+		} else if (a[0].toString() > b[0].toString()) {
+			return 1;
+		} else {
+			return 0;
 		}
 	}
 }
@@ -185,7 +291,33 @@ export class ExtHostDiagnostics implements ExtHostDiagnosticsShape {
 	}
 
 	createDiagnosticCollection(extensionId: ExtensionIdentifier, name?: string): vscode.DiagnosticCollection {
-		const { _collections, _proxy, _onDidChangeDiagnostics, _fileSystemInfoService, _extHostDocumentsAndEditors } = this;
+		const {
+			_collections,
+			_proxy,
+			_onDidChangeDiagnostics,
+			_logService,
+			_fileSystemInfoService,
+			_extHostDocumentsAndEditors
+		} = this;
+
+		const loggingProxy = new (class implements MainThreadDiagnosticsShape {
+			$changeMany(owner: string, entries: IMarkerChange[]): void {
+				_proxy.$changeMany(owner, entries);
+				_logService.trace(
+					'[DiagnosticCollection] change many (extension, owner, uris)',
+					extensionId.value,
+					owner,
+					entries.length === 0 ? 'CLEARING' : entries
+				);
+			}
+			$clear(owner: string): void {
+				_proxy.$clear(owner);
+				_logService.trace('[DiagnosticCollection] remove all (extension, owner)', extensionId.value, owner);
+			}
+			dispose(): void {
+				_proxy.dispose();
+			}
+		})();
 
 		let owner: string;
 		if (!name) {
@@ -194,6 +326,7 @@ export class ExtHostDiagnostics implements ExtHostDiagnosticsShape {
 		} else if (!_collections.has(name)) {
 			owner = name;
 		} else {
+			this._logService.warn(`DiagnosticCollection with name '${name}' does already exist.`);
 			do {
 				owner = name + ExtHostDiagnostics._idPool++;
 			} while (_collections.has(owner));
@@ -208,7 +341,7 @@ export class ExtHostDiagnostics implements ExtHostDiagnosticsShape {
 					ExtHostDiagnostics._maxDiagnosticsPerFile,
 					uri => _extHostDocumentsAndEditors.getDocument(uri)?.version,
 					_fileSystemInfoService.extUri,
-					_proxy,
+					loggingProxy,
 					_onDidChangeDiagnostics
 				);
 				_collections.set(owner, this);
@@ -226,28 +359,36 @@ export class ExtHostDiagnostics implements ExtHostDiagnosticsShape {
 	getDiagnostics(): ReadonlyArray<[vscode.Uri, ReadonlyArray<vscode.Diagnostic>]>;
 	getDiagnostics(
 		resource?: vscode.Uri
+	): ReadonlyArray<vscode.Diagnostic> | ReadonlyArray<[vscode.Uri, ReadonlyArray<vscode.Diagnostic>]>;
+	getDiagnostics(
+		resource?: vscode.Uri
 	): ReadonlyArray<vscode.Diagnostic> | ReadonlyArray<[vscode.Uri, ReadonlyArray<vscode.Diagnostic>]> {
 		if (resource) {
-			let res: vscode.Diagnostic[] = [];
+			return this._getDiagnostics(resource);
+		} else {
+			const index = new Map<string, number>();
+			const res: [vscode.Uri, vscode.Diagnostic[]][] = [];
 			for (const collection of this._collections.values()) {
-				if (collection.has(resource)) {
-					res = res.concat(collection.get(resource));
-				}
+				collection.forEach((uri, diagnostics) => {
+					let idx = index.get(uri.toString());
+					if (typeof idx === 'undefined') {
+						idx = res.length;
+						index.set(uri.toString(), idx);
+						res.push([uri, []]);
+					}
+					res[idx][1] = res[idx][1].concat(diagnostics);
+				});
 			}
 			return res;
 		}
-		const index = new Map<string, number>();
-		const res: [vscode.Uri, vscode.Diagnostic[]][] = [];
+	}
+
+	private _getDiagnostics(resource: vscode.Uri): ReadonlyArray<vscode.Diagnostic> {
+		let res: vscode.Diagnostic[] = [];
 		for (const collection of this._collections.values()) {
-			collection.forEach((uri, diagnostics) => {
-				let idx = index.get(uri.toString());
-				if (typeof idx === 'undefined') {
-					idx = res.length;
-					index.set(uri.toString(), idx);
-					res.push([uri, []]);
-				}
-				res[idx][1] = res[idx][1].concat(...diagnostics);
-			});
+			if (collection.has(resource)) {
+				res = res.concat(collection.get(resource));
+			}
 		}
 		return res;
 	}
@@ -261,7 +402,7 @@ export class ExtHostDiagnostics implements ExtHostDiagnosticsShape {
 				name,
 				name,
 				Number.MAX_SAFE_INTEGER,
-				Number.MAX_SAFE_INTEGER,
+				Number.MAX_SAFE_INTEGER, // no limits because this collection is just a mirror of "sanitized" data
 				_uri => undefined,
 				this._fileSystemInfoService.extUri,
 				undefined,
@@ -270,8 +411,13 @@ export class ExtHostDiagnostics implements ExtHostDiagnosticsShape {
 			this._collections.set(name, collection);
 			this._mirrorCollection = collection;
 		}
+
 		for (const [uri, markers] of data) {
-			this._mirrorCollection.set(URI.revive(uri), markers.map(converter.Diagnostic.to));
+			if (markers.length === 0) {
+				this._mirrorCollection.delete(URI.revive(uri));
+			} else {
+				this._mirrorCollection.set(URI.revive(uri), markers.map(converter.Diagnostic.to));
+			}
 		}
 	}
 }
