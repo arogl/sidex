@@ -2127,6 +2127,8 @@ export interface MainThreadQuickDiffShape extends IDisposable {
 		rootUri: UriComponents | undefined
 	): Promise<void>;
 	$unregisterQuickDiffProvider(handle: number): Promise<void>;
+	$createSourceControlDiffInformation(handle: number, uri: UriComponents): Promise<void>;
+	$disposeSourceControlDiffInformation(handle: number): Promise<void>;
 }
 
 export type DebugSessionUUID = string;
@@ -3427,6 +3429,7 @@ export interface ExtHostQuickDiffShape {
 		uri: UriComponents,
 		token: CancellationToken
 	): Promise<UriComponents | null>;
+	$acceptSourceControlDiffInformation(handle: number, diffInformation: ITextEditorDiffInformation | undefined): void;
 }
 
 export interface ExtHostShareShape {
