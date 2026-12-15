@@ -11,26 +11,42 @@ import { Disposable, DisposableStore, IDisposable } from '@sidex/base/common/lif
 import { escapeRegExpCharacters } from '@sidex/base/common/strings.js';
 import * as types from '@sidex/base/common/types.js';
 import './folding.css';
-import { StableEditorScrollState } from '../../../browser/stableEditorScroll.js';
+import { Emitter, Event } from '@sidex/base/common/event.js';
+import { StopWatch } from '@sidex/base/common/stopwatch.js';
+import { URI } from '@sidex/base/common/uri.js';
+import * as nls from '@sidex/base/nls.js';
+import { CommandsRegistry } from '@sidex/platform/commands/common/commands.js';
+import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
+import { IContextKey, IContextKeyService, RawContextKey } from '@sidex/platform/contextkey/common/contextkey.js';
+import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
+import { INotificationService } from '@sidex/platform/notification/common/notification.js';
 import { ICodeEditor, IEditorMouseEvent, MouseTargetType } from '../../../browser/editorBrowser.js';
 import {
 	EditorAction,
-	EditorContributionInstantiation as _EditorContributionInstantiation,
+	EditorContributionInstantiation,
 	registerEditorAction,
-	registerEditorContribution as _registerEditorContribution,
+	registerEditorContribution,
 	registerInstantiatedEditorAction,
 	ServicesAccessor
 } from '../../../browser/editorExtensions.js';
+import { StableEditorScrollState } from '../../../browser/stableEditorScroll.js';
 import { ConfigurationChangedEvent, EditorOption } from '../../../common/config/editorOptions.js';
 import { IPosition } from '../../../common/core/position.js';
 import { IRange } from '../../../common/core/range.js';
 import { Selection } from '../../../common/core/selection.js';
 import { IEditorContribution, ScrollType } from '../../../common/editorCommon.js';
 import { EditorContextKeys } from '../../../common/editorContextKeys.js';
-import { ITextModel } from '../../../common/model.js';
-import { IModelContentChangedEvent } from '../../../common/textModelEvents.js';
-import { FoldingRange, FoldingRangeKind, FoldingRangeProvider } from '../../../common/languages.js';
 import { ILanguageConfigurationService } from '../../../common/languages/languageConfigurationRegistry.js';
+import { FoldingRange, FoldingRangeKind, FoldingRangeProvider } from '../../../common/languages.js';
+import { ITextModel } from '../../../common/model.js';
+import {
+	IFeatureDebounceInformation,
+	ILanguageFeatureDebounceService
+} from '../../../common/services/languageFeatureDebounce.js';
+import { ILanguageFeaturesService } from '../../../common/services/languageFeatures.js';
+import { IModelService } from '../../../common/services/model.js';
+import { IModelContentChangedEvent } from '../../../common/textModelEvents.js';
+import { FoldingDecorationProvider } from './foldingDecorations.js';
 import {
 	CollapseMemento,
 	FoldingModel,
@@ -46,26 +62,10 @@ import {
 	setCollapseStateUp,
 	toggleCollapseState
 } from './foldingModel.js';
+import { FoldingRegion, FoldingRegions, FoldRange, FoldSource } from './foldingRanges.js';
 import { HiddenRangeModel } from './hiddenRangeModel.js';
 import { IndentRangeProvider } from './indentRangeProvider.js';
-import * as nls from '@sidex/base/nls.js';
-import { IContextKey, IContextKeyService, RawContextKey } from '@sidex/platform/contextkey/common/contextkey.js';
-import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
-import { FoldingDecorationProvider } from './foldingDecorations.js';
-import { FoldingRegion, FoldingRegions, FoldRange, FoldSource } from './foldingRanges.js';
 import { SyntaxRangeProvider } from './syntaxRangeProvider.js';
-import { INotificationService } from '@sidex/platform/notification/common/notification.js';
-import {
-	IFeatureDebounceInformation,
-	ILanguageFeatureDebounceService
-} from '../../../common/services/languageFeatureDebounce.js';
-import { StopWatch } from '@sidex/base/common/stopwatch.js';
-import { ILanguageFeaturesService } from '../../../common/services/languageFeatures.js';
-import { Emitter, Event } from '@sidex/base/common/event.js';
-import { CommandsRegistry } from '@sidex/platform/commands/common/commands.js';
-import { URI } from '@sidex/base/common/uri.js';
-import { IModelService } from '../../../common/services/model.js';
-import { IConfigurationService } from '@sidex/platform/configuration/common/configuration.js';
 
 const CONTEXT_FOLDING_ENABLED = new RawContextKey<boolean>('foldingEnabled', false);
 
@@ -1326,7 +1326,7 @@ class ToggleImportFoldAction extends FoldingAction<void> {
 	}
 }
 
-// registerEditorContribution(FoldingController.ID, FoldingController, EditorContributionInstantiation.Eager); // DISABLED for performance
+registerEditorContribution(FoldingController.ID, FoldingController, EditorContributionInstantiation.Eager); // eager because it uses `saveViewState`/`restoreViewState`
 registerEditorAction(UnfoldAction);
 registerEditorAction(UnFoldRecursivelyAction);
 registerEditorAction(FoldAction);
@@ -1387,7 +1387,7 @@ CommandsRegistry.registerCommand('_executeFoldingRangeProvider', async function 
 		get limit() {
 			return configurationService.getValue<number>('editor.foldingMaximumRegions', { resource });
 		},
-		update: (_computed: number, _limited: number | false) => {}
+		update: (computed: number, limited: number | false) => {}
 	};
 
 	const indentRangeProvider = new IndentRangeProvider(model, languageConfigurationService, foldingLimitReporter);
