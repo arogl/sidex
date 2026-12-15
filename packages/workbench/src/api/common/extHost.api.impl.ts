@@ -3,12 +3,12 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type * as vscode from 'vscode';
+import { AsyncIterableObject, raceCancellationError } from '@sidex/base/common/async.js';
 import { CancellationTokenSource } from '@sidex/base/common/cancellation.js';
 import * as errors from '@sidex/base/common/errors.js';
 import { Emitter, Event } from '@sidex/base/common/event.js';
 import { combinedDisposable } from '@sidex/base/common/lifecycle.js';
-import { Schemas, matchesScheme } from '@sidex/base/common/network.js';
+import { matchesScheme, Schemas } from '@sidex/base/common/network.js';
 import Severity from '@sidex/base/common/severity.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { TextEditorCursorStyle } from '@sidex/editor/common/config/editorOptions.js';
@@ -22,10 +22,11 @@ import {
 } from '@sidex/platform/extensions/common/extensions.js';
 import * as files from '@sidex/platform/files/common/files.js';
 import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { ILogService, ILoggerService, LogLevel } from '@sidex/platform/log/common/log.js';
+import { ILoggerService, ILogService, LogLevel } from '@sidex/platform/log/common/log.js';
 import { getRemoteName } from '@sidex/platform/remote/common/remoteHosts.js';
 import { TelemetryTrustedValue } from '@sidex/platform/telemetry/common/telemetryUtils.js';
 import { EditSessionIdentityMatch } from '@sidex/platform/workspace/common/editSessions.js';
+import type * as vscode from 'vscode';
 import { DebugConfigurationProviderTriggerKind } from '../../contrib/debug/common/debug.js';
 import { ExtensionDescriptionRegistry } from '../../services/extensions/common/extensionDescriptionRegistry.js';
 import { UIKind } from '../../services/extensions/common/extensionHostProtocol.js';
@@ -38,10 +39,17 @@ import {
 	TextSearchContext2,
 	TextSearchMatch2
 } from '../../services/search/common/searchExtTypes.js';
-import { CandidatePortSource, ExtHostContext, ExtHostLogLevelServiceShape, MainContext } from './extHost.protocol.js';
+import {
+	CandidatePortSource,
+	ExtHostContext,
+	ExtHostLogLevelServiceShape,
+	IDocumentDiffLineChangeDto,
+	MainContext
+} from './extHost.protocol.js';
 import { ExtHostApiCommands } from './extHostApiCommands.js';
 import { IExtHostApiDeprecationService } from './extHostApiDeprecationService.js';
 import { IExtHostAuthentication } from './extHostAuthentication.js';
+import { ExtHostBrowsers } from './extHostBrowsers.js';
 import { ExtHostBulkEdits } from './extHostBulkEdits.js';
 import { ExtHostClipboard } from './extHostClipboard.js';
 import { ExtHostEditorInsets } from './extHostCodeInsets.js';
@@ -71,7 +79,9 @@ import { ExtHostLanguages } from './extHostLanguages.js';
 import { IExtHostLocalizationService } from './extHostLocalizationService.js';
 import { IExtHostManagedSockets } from './extHostManagedSockets.js';
 import { ExtHostMessageService } from './extHostMessageService.js';
+import { IExtHostMeteredConnection } from './extHostMeteredConnection.js';
 import { IExtHostOutputService } from './extHostOutput.js';
+import { IExtHostPower } from './extHostPower.js';
 import { IExtHostProgress } from './extHostProgress.js';
 import { ExtHostQuickDiff } from './extHostQuickDiff.js';
 import { createExtHostQuickOpen } from './extHostQuickOpen.js';
@@ -79,7 +89,6 @@ import { IExtHostRpcService } from './extHostRpcService.js';
 import { ExtHostSCM } from './extHostSCM.js';
 import { IExtHostSearch } from './extHostSearch.js';
 import { IExtHostSecretState } from './extHostSecretState.js';
-import { ExtHostBrowsers } from './extHostBrowsers.js';
 import { ExtHostStatusBar } from './extHostStatusBar.js';
 import { IExtHostStorage } from './extHostStorage.js';
 import { IExtensionStoragePaths } from './extHostStoragePaths.js';
@@ -102,9 +111,7 @@ import { ExtHostWebviews } from './extHostWebview.js';
 import { ExtHostWebviewPanels } from './extHostWebviewPanels.js';
 import { ExtHostWebviewViews } from './extHostWebviewView.js';
 import { IExtHostWindow } from './extHostWindow.js';
-import { IExtHostPower } from './extHostPower.js';
 import { IExtHostWorkspace } from './extHostWorkspace.js';
-import { IExtHostMeteredConnection } from './extHostMeteredConnection.js';
 
 export interface IExtensionRegistries {
 	mine: ExtensionDescriptionRegistry;
@@ -1587,6 +1594,64 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 				checkProposedApiEnabled(extension, 'findTextInFiles2');
 				checkProposedApiEnabled(extension, 'textSearchProvider2');
 				return extHostWorkspace.findTextInFiles2(query, options, extension.identifier, token);
+			},
+			getTextDiff(
+				originalDocument: vscode.TextDocument,
+				modifiedDocument: vscode.TextDocument,
+				options?: vscode.TextDiffOptions,
+				token?: vscode.CancellationToken
+			): vscode.TextDiffResponse {
+				checkProposedApiEnabled(extension, 'documentDiff');
+				const proxy = rpcProtocol.getProxy(MainContext.MainThreadDocumentDiff);
+				if (token?.isCancellationRequested) {
+					const error = new errors.CancellationError();
+					return {
+						changes: AsyncIterableObject.EMPTY,
+						complete: Promise.reject(error)
+					};
+				}
+				const resultPromise = proxy.$computeDocumentDiff(
+					originalDocument.uri,
+					modifiedDocument.uri,
+					options?.ignoreTrimWhitespace ?? false,
+					options?.maxComputationTimeMs ?? 5000,
+					options?.computeMoves ?? false
+				);
+				const diffPromise = token ? raceCancellationError(resultPromise, token) : resultPromise;
+				const mappedPromise = diffPromise.then(result => {
+					if (!result) {
+						throw new Error('Could not compute diff. Make sure both documents are available.');
+					}
+					return result;
+				});
+
+				const mapChange = (c: IDocumentDiffLineChangeDto) => ({
+					originalRange: typeConverters.Range.to(c.originalRange),
+					modifiedRange: typeConverters.Range.to(c.modifiedRange),
+					innerChanges: c.innerChanges?.map(ic => ({
+						originalRange: typeConverters.Range.to(ic.originalRange),
+						modifiedRange: typeConverters.Range.to(ic.modifiedRange)
+					}))
+				});
+
+				// TODO@API currently the diff is computed in one shot and all changes are emitted at once.
+				// In the future, we may want to stream changes incrementally as they are computed
+				// (e.g. by having the worker yield partial results).
+				return {
+					changes: new AsyncIterableObject<vscode.TextDiffChange>(async emitter => {
+						const result = await mappedPromise;
+						emitter.emitMany(result.changes.map(mapChange));
+					}),
+					complete: mappedPromise.then(result => ({
+						identical: result.identical,
+						mayBeIncomplete: result.quitEarly,
+						moves: result.moves.map(m => ({
+							originalRange: typeConverters.Range.to(m.originalRange),
+							modifiedRange: typeConverters.Range.to(m.modifiedRange),
+							changes: m.changes.map(mapChange)
+						}))
+					}))
+				};
 			},
 			save: uri => {
 				return extHostWorkspace.save(uri);
