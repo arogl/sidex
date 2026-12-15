@@ -3,12 +3,11 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type * as vscode from 'vscode';
 import { CancellationTokenSource } from '@sidex/base/common/cancellation.js';
 import * as errors from '@sidex/base/common/errors.js';
 import { Emitter, Event } from '@sidex/base/common/event.js';
 import { combinedDisposable } from '@sidex/base/common/lifecycle.js';
-import { Schemas, matchesScheme } from '@sidex/base/common/network.js';
+import { matchesScheme, Schemas } from '@sidex/base/common/network.js';
 import Severity from '@sidex/base/common/severity.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { TextEditorCursorStyle } from '@sidex/editor/common/config/editorOptions.js';
@@ -22,10 +21,11 @@ import {
 } from '@sidex/platform/extensions/common/extensions.js';
 import * as files from '@sidex/platform/files/common/files.js';
 import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { ILogService, ILoggerService, LogLevel } from '@sidex/platform/log/common/log.js';
+import { ILoggerService, ILogService, LogLevel } from '@sidex/platform/log/common/log.js';
 import { getRemoteName } from '@sidex/platform/remote/common/remoteHosts.js';
 import { TelemetryTrustedValue } from '@sidex/platform/telemetry/common/telemetryUtils.js';
 import { EditSessionIdentityMatch } from '@sidex/platform/workspace/common/editSessions.js';
+import type * as vscode from 'vscode';
 import { DebugConfigurationProviderTriggerKind } from '../../contrib/debug/common/debug.js';
 import { ExtensionDescriptionRegistry } from '../../services/extensions/common/extensionDescriptionRegistry.js';
 import { UIKind } from '../../services/extensions/common/extensionHostProtocol.js';
@@ -42,6 +42,7 @@ import { CandidatePortSource, ExtHostContext, ExtHostLogLevelServiceShape, MainC
 import { ExtHostApiCommands } from './extHostApiCommands.js';
 import { IExtHostApiDeprecationService } from './extHostApiDeprecationService.js';
 import { IExtHostAuthentication } from './extHostAuthentication.js';
+import { ExtHostBrowsers } from './extHostBrowsers.js';
 import { ExtHostBulkEdits } from './extHostBulkEdits.js';
 import { ExtHostClipboard } from './extHostClipboard.js';
 import { ExtHostEditorInsets } from './extHostCodeInsets.js';
@@ -71,7 +72,9 @@ import { ExtHostLanguages } from './extHostLanguages.js';
 import { IExtHostLocalizationService } from './extHostLocalizationService.js';
 import { IExtHostManagedSockets } from './extHostManagedSockets.js';
 import { ExtHostMessageService } from './extHostMessageService.js';
+import { IExtHostMeteredConnection } from './extHostMeteredConnection.js';
 import { IExtHostOutputService } from './extHostOutput.js';
+import { IExtHostPower } from './extHostPower.js';
 import { IExtHostProgress } from './extHostProgress.js';
 import { ExtHostQuickDiff } from './extHostQuickDiff.js';
 import { createExtHostQuickOpen } from './extHostQuickOpen.js';
@@ -79,7 +82,6 @@ import { IExtHostRpcService } from './extHostRpcService.js';
 import { ExtHostSCM } from './extHostSCM.js';
 import { IExtHostSearch } from './extHostSearch.js';
 import { IExtHostSecretState } from './extHostSecretState.js';
-import { ExtHostBrowsers } from './extHostBrowsers.js';
 import { ExtHostStatusBar } from './extHostStatusBar.js';
 import { IExtHostStorage } from './extHostStorage.js';
 import { IExtensionStoragePaths } from './extHostStoragePaths.js';
@@ -102,9 +104,7 @@ import { ExtHostWebviews } from './extHostWebview.js';
 import { ExtHostWebviewPanels } from './extHostWebviewPanels.js';
 import { ExtHostWebviewViews } from './extHostWebviewView.js';
 import { IExtHostWindow } from './extHostWindow.js';
-import { IExtHostPower } from './extHostPower.js';
 import { IExtHostWorkspace } from './extHostWorkspace.js';
-import { IExtHostMeteredConnection } from './extHostMeteredConnection.js';
 
 export interface IExtensionRegistries {
 	mine: ExtensionDescriptionRegistry;
@@ -1089,6 +1089,14 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 			getTokenInformationAtPosition(doc: vscode.TextDocument, pos: vscode.Position) {
 				checkProposedApiEnabled(extension, 'tokenInformation');
 				return extHostLanguages.tokenAtPosition(doc, pos);
+			},
+			computeFullSyntaxHighlighting(source: string, languageId: string) {
+				checkProposedApiEnabled(extension, 'documentSyntaxHighlighting');
+				return extHostLanguages.computeFullSyntaxHighlighting(source, languageId);
+			},
+			get onDidChangeSyntaxHighlighting() {
+				checkProposedApiEnabled(extension, 'documentSyntaxHighlighting');
+				return extHostLanguages.onDidChangeSyntaxHighlighting;
 			},
 			registerInlayHintsProvider(
 				selector: vscode.DocumentSelector,
@@ -2260,6 +2268,7 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 			TimelineItem: extHostTypes.TimelineItem,
 			TimelineTriggerKind: extHostTypes.TimelineTriggerKind,
 			PortAttributes: extHostTypes.PortAttributes,
+			SyntaxHighlightingTokenFontStyle: extHostTypes.SyntaxHighlightingTokenFontStyle,
 			LinkedEditingRanges: extHostTypes.LinkedEditingRanges,
 			TestResultState: extHostTypes.TestResultState,
 			TestRunRequest: extHostTypes.TestRunRequest,
