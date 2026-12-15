@@ -3,9 +3,9 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import * as cssJs from '@sidex/base/browser/cssValue.js';
 import { DataTransfers, IDragAndDropData } from '@sidex/base/browser/dnd.js';
 import * as DOM from '@sidex/base/browser/dom.js';
-import * as cssJs from '@sidex/base/browser/cssValue.js';
 import { IRenderedMarkdown, renderAsPlaintext } from '@sidex/base/browser/markdownRenderer.js';
 import { ActionBar, IActionViewItemProvider } from '@sidex/base/browser/ui/actionbar/actionbar.js';
 import { ActionViewItem } from '@sidex/base/browser/ui/actionbar/actionViewItems.js';
@@ -45,8 +45,18 @@ import { isString } from '@sidex/base/common/types.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { generateUuid } from '@sidex/base/common/uuid.js';
 import './media/views.css';
+import { AriaRole } from '@sidex/base/browser/ui/aria/aria.js';
+import { Button } from '@sidex/base/browser/ui/button/button.js';
+import type { IManagedHoverTooltipMarkdownString } from '@sidex/base/browser/ui/hover/hover.js';
 import { VSDataTransfer } from '@sidex/base/common/dataTransfer.js';
+import { parseLinkedText } from '@sidex/base/common/linkedText.js';
+import { setTimeout0 } from '@sidex/base/common/platform.js';
+import { ThemeIcon } from '@sidex/base/common/themables.js';
 import { localize } from '@sidex/base/nls.js';
+import { toExternalVSDataTransfer } from '@sidex/editor/browser/dataTransfer.js';
+import { Command } from '@sidex/editor/common/languages.js';
+import { DraggedTreeItemsIdentifier } from '@sidex/editor/common/services/treeViewsDnd.js';
+import { ITreeViewsDnDService } from '@sidex/editor/common/services/treeViewsDndService.js';
 import {
 	createActionViewItem,
 	getContextMenuActions
@@ -69,25 +79,24 @@ import {
 	RawContextKey
 } from '@sidex/platform/contextkey/common/contextkey.js';
 import { IContextMenuService } from '@sidex/platform/contextview/browser/contextView.js';
+import { CodeDataTransfers, LocalSelectionTransfer } from '@sidex/platform/dnd/browser/dnd.js';
 import { FileKind } from '@sidex/platform/files/common/files.js';
+import { IHoverService, WorkbenchHoverDelegate } from '@sidex/platform/hover/browser/hover.js';
 import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
 import { ILabelService } from '@sidex/platform/label/common/label.js';
 import { WorkbenchAsyncDataTree } from '@sidex/platform/list/browser/listService.js';
 import { ILogService } from '@sidex/platform/log/common/log.js';
+import { IMarkdownRendererService } from '@sidex/platform/markdown/browser/markdownRenderer.js';
 import { INotificationService } from '@sidex/platform/notification/common/notification.js';
 import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
 import { IProgressService } from '@sidex/platform/progress/common/progress.js';
 import { Registry } from '@sidex/platform/registry/common/platform.js';
 import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
+import { TelemetryTrustedValue } from '@sidex/platform/telemetry/common/telemetryUtils.js';
+import { defaultButtonStyles } from '@sidex/platform/theme/browser/defaultStyles.js';
 import { isDark } from '@sidex/platform/theme/common/theme.js';
 import { FileThemeIcon, FolderThemeIcon, IThemeService } from '@sidex/platform/theme/common/themeService.js';
-import { ThemeIcon } from '@sidex/base/common/themables.js';
-import { fillEditorsDragData } from '../../dnd.js';
-import { IResourceLabel, ResourceLabels } from '../../labels.js';
-import { API_OPEN_DIFF_EDITOR_COMMAND_ID, API_OPEN_EDITOR_COMMAND_ID } from '../editor/editorCommands.js';
-import { getLocationBasedViewColors, IViewPaneOptions, ViewPane } from './viewPane.js';
-import { IViewletViewOptions } from './viewsViewlet.js';
 import {
 	Extensions,
 	ITreeItem,
@@ -107,24 +116,15 @@ import {
 	ViewContainer,
 	ViewContainerLocation
 } from '../../../common/views.js';
+import { IAccessibleViewInformationService } from '../../../services/accessibility/common/accessibleViewInformationService.js';
 import { IActivityService, NumberBadge } from '../../../services/activity/common/activity.js';
 import { IExtensionService } from '../../../services/extensions/common/extensions.js';
-import { IHoverService, WorkbenchHoverDelegate } from '@sidex/platform/hover/browser/hover.js';
-import { CodeDataTransfers, LocalSelectionTransfer } from '@sidex/platform/dnd/browser/dnd.js';
-import { toExternalVSDataTransfer } from '@sidex/editor/browser/dataTransfer.js';
+import { fillEditorsDragData } from '../../dnd.js';
+import { IResourceLabel, ResourceLabels } from '../../labels.js';
+import { API_OPEN_DIFF_EDITOR_COMMAND_ID, API_OPEN_EDITOR_COMMAND_ID } from '../editor/editorCommands.js';
 import { CheckboxStateHandler, TreeItemCheckbox } from './checkbox.js';
-import { setTimeout0 } from '@sidex/base/common/platform.js';
-import { AriaRole } from '@sidex/base/browser/ui/aria/aria.js';
-import { TelemetryTrustedValue } from '@sidex/platform/telemetry/common/telemetryUtils.js';
-import { ITreeViewsDnDService } from '@sidex/editor/common/services/treeViewsDndService.js';
-import { DraggedTreeItemsIdentifier } from '@sidex/editor/common/services/treeViewsDnd.js';
-import { IMarkdownRendererService } from '@sidex/platform/markdown/browser/markdownRenderer.js';
-import type { IManagedHoverTooltipMarkdownString } from '@sidex/base/browser/ui/hover/hover.js';
-import { parseLinkedText } from '@sidex/base/common/linkedText.js';
-import { Button } from '@sidex/base/browser/ui/button/button.js';
-import { defaultButtonStyles } from '@sidex/platform/theme/browser/defaultStyles.js';
-import { IAccessibleViewInformationService } from '../../../services/accessibility/common/accessibleViewInformationService.js';
-import { Command } from '@sidex/editor/common/languages.js';
+import { getLocationBasedViewColors, IViewPaneOptions, ViewPane } from './viewPane.js';
+import { IViewletViewOptions } from './viewsViewlet.js';
 
 export class TreeViewPane extends ViewPane {
 	protected readonly treeView: ITreeView;
@@ -403,7 +403,7 @@ abstract class AbstractTreeView extends Disposable implements ITreeView {
 			this.initializeShowRefreshAction();
 		});
 
-		this.treeViewDnd = this.instantiationService.createInstance(CustomTreeViewDragAndDrop, this.id);
+		this.treeViewDnd = this._register(this.instantiationService.createInstance(CustomTreeViewDragAndDrop, this.id));
 		if (this._dragAndDropController) {
 			this.treeViewDnd.controller = this._dragAndDropController;
 		}
@@ -467,12 +467,12 @@ abstract class AbstractTreeView extends Disposable implements ITreeView {
 					return this._isEmpty;
 				}
 
-				async getChildren(element?: ITreeItem): Promise<ITreeItem[] | undefined> {
+				async getChildren(element?: ITreeItem): Promise<readonly ITreeItem[] | undefined> {
 					const batches = await this.getChildrenBatch(element ? [element] : undefined);
 					return batches?.[0];
 				}
 
-				private updateEmptyState(nodes: ITreeItem[], childrenGroups: ITreeItem[][]): void {
+				private updateEmptyState(nodes: ITreeItem[], childrenGroups: (readonly ITreeItem[])[]): void {
 					if (nodes.length === 1 && nodes[0] instanceof Root) {
 						const oldEmpty = this._isEmpty;
 						this._isEmpty = childrenGroups.length === 0 || childrenGroups[0].length === 0;
@@ -482,7 +482,7 @@ abstract class AbstractTreeView extends Disposable implements ITreeView {
 					}
 				}
 
-				private findCheckboxesUpdated(nodes: ITreeItem[], childrenGroups: ITreeItem[][]): ITreeItem[] {
+				private findCheckboxesUpdated(nodes: ITreeItem[], childrenGroups: (readonly ITreeItem[])[]): ITreeItem[] {
 					if (childrenGroups.length === 0) {
 						return [];
 					}
@@ -506,8 +506,8 @@ abstract class AbstractTreeView extends Disposable implements ITreeView {
 					return checkboxesUpdated;
 				}
 
-				async getChildrenBatch(nodes?: ITreeItem[]): Promise<ITreeItem[][]> {
-					let childrenGroups: ITreeItem[][];
+				async getChildrenBatch(nodes?: ITreeItem[]): Promise<(readonly ITreeItem[])[]> {
+					let childrenGroups: (readonly ITreeItem[])[];
 					let checkboxesUpdated: ITreeItem[] = [];
 					if (nodes?.every((node): node is Required<ITreeItem & { children: ITreeItem[] }> => !!node.children)) {
 						childrenGroups = nodes.map(node => node.children);
@@ -852,7 +852,9 @@ abstract class AbstractTreeView extends Disposable implements ITreeView {
 							}
 
 							if (isString(element.tooltip)) {
-								return element.tooltip;
+								return treeMenus.getResourceActions([element]).length > 0
+									? localize('treeAriaLabelHasActionsTooltip', '{0}, has actions', element.tooltip)
+									: element.tooltip;
 							} else {
 								if (element.resourceUri && !element.label) {
 									// The custom tree has no good information on what should be used for the aria label.
@@ -868,6 +870,11 @@ abstract class AbstractTreeView extends Disposable implements ITreeView {
 								}
 								if (element.description) {
 									buildAriaLabel += element.description;
+								}
+								if (treeMenus.getResourceActions([element]).length > 0) {
+									buildAriaLabel = buildAriaLabel
+										? localize('treeAriaLabelHasActionsSuffix', '{0}, has actions', buildAriaLabel.trim())
+										: localize('treeAriaLabelHasActions', 'has actions');
 								}
 								return buildAriaLabel;
 							}
@@ -1376,7 +1383,7 @@ class TreeViewDelegate implements IListVirtualDelegate<ITreeItem> {
 async function doGetChildrenOrBatch(
 	dataProvider: ITreeViewDataProvider,
 	nodes: ITreeItem[] | undefined
-): Promise<ITreeItem[][] | undefined> {
+): Promise<(readonly ITreeItem[])[] | undefined> {
 	if (dataProvider.getChildrenBatch) {
 		return dataProvider.getChildrenBatch(nodes);
 	} else {
@@ -1399,8 +1406,8 @@ class TreeDataSource implements IAsyncDataSource<ITreeItem, ITreeItem> {
 	}
 
 	private batch: ITreeItem[] | undefined;
-	private batchPromise: Promise<ITreeItem[][] | undefined> | undefined;
-	async getChildren(element: ITreeItem): Promise<ITreeItem[]> {
+	private batchPromise: Promise<(readonly ITreeItem[])[] | undefined> | undefined;
+	async getChildren(element: ITreeItem): Promise<readonly ITreeItem[]> {
 		const dataProvider = this.treeView.dataProvider;
 		if (!dataProvider) {
 			return [];
@@ -1412,7 +1419,7 @@ class TreeDataSource implements IAsyncDataSource<ITreeItem, ITreeItem> {
 			this.batch.push(element);
 		}
 		const indexInBatch = this.batch.length - 1;
-		return new Promise<ITreeItem[]>((resolve, reject) => {
+		return new Promise<readonly ITreeItem[]>((resolve, reject) => {
 			setTimeout(async () => {
 				const batch = this.batch;
 				this.batch = undefined;
@@ -1752,6 +1759,8 @@ class TreeRenderer extends Disposable implements ITreeRenderer<ITreeItem, FuzzyS
 				if (node.themeIcon.color) {
 					templateData.icon.style.color =
 						this.themeService.getColorTheme().getColor(node.themeIcon.color.id)?.toString() ?? '';
+				} else {
+					iconClass = iconClass + ' codicon-colored';
 				}
 			}
 			templateData.icon.className = iconClass ? `custom-view-tree-node-item-icon ${iconClass}` : '';
@@ -1772,6 +1781,22 @@ class TreeRenderer extends Disposable implements ITreeRenderer<ITreeItem, FuzzyS
 
 		const menuActions = this.menus.getResourceActions([node]);
 		templateData.actionBar.push(menuActions, { icon: true, label: false });
+
+		// Associate the inline toolbar with the tree item so screen readers
+		// announce which item the actions belong to when focus moves to them.
+		if (menuActions.length > 0) {
+			const itemName = [label, description]
+				.filter((part): part is string => !!part)
+				.join(' ')
+				.trim();
+			templateData.actionBar.setAriaLabel(
+				itemName
+					? localize('treeActionBarAriaLabel', 'Actions for {0}', itemName)
+					: localize('treeActionBarAriaLabelNoName', 'Actions')
+			);
+		} else {
+			templateData.actionBar.setAriaLabel('');
+		}
 
 		if (this._actionRunner) {
 			templateData.actionBar.actionRunner = this._actionRunner;
@@ -1975,6 +2000,15 @@ class Aligner extends Disposable {
 	private hasIcon(node: ITreeItem): boolean {
 		const icon = !isDark(this.themeService.getColorTheme().type) ? node.icon : node.iconDark;
 		if (icon) {
+			return true;
+		}
+		// `file` and `folder` ThemeIcons defer to the file icon theme only when the item has a resource.
+		// Any other ThemeIcon, or a `file`/`folder` ThemeIcon on an item without a resource, is always
+		// rendered as a codicon and therefore always has an icon regardless of the file icon theme.
+		if (
+			node.themeIcon &&
+			(!node.resourceUri || (node.themeIcon.id !== FileThemeIcon.id && node.themeIcon.id !== FolderThemeIcon.id))
+		) {
 			return true;
 		}
 		if (node.resourceUri || node.themeIcon) {
@@ -2245,7 +2279,9 @@ interface TreeDragSourceInfo {
 export class CustomTreeViewDragAndDrop implements ITreeDragAndDrop<ITreeItem> {
 	private readonly treeMimeType: string;
 	private readonly treeItemsTransfer = LocalSelectionTransfer.getInstance<DraggedTreeItemsIdentifier>();
-	private dragCancellationToken: CancellationTokenSource | undefined;
+	private dragOperation:
+		| { uuid: string; controller: ITreeViewDragAndDropController; cancellationToken: CancellationTokenSource }
+		| undefined;
 
 	constructor(
 		private readonly treeId: string,
@@ -2259,7 +2295,22 @@ export class CustomTreeViewDragAndDrop implements ITreeDragAndDrop<ITreeItem> {
 
 	private dndController: ITreeViewDragAndDropController | undefined;
 	set controller(controller: ITreeViewDragAndDropController | undefined) {
+		this.cancelDragOperation();
 		this.dndController = controller;
+	}
+
+	private cancelDragOperation(): void {
+		const operation = this.dragOperation;
+		this.dragOperation = undefined;
+		if (!operation) {
+			return;
+		}
+		operation.cancellationToken.dispose(true);
+		this.treeViewsDragAndDropService.removeDragOperationTransfer(operation.uuid);
+		operation.controller.handleDragEnd?.(operation.uuid);
+		if (this.treeItemsTransfer.getData(DraggedTreeItemsIdentifier.prototype)?.[0].identifier === operation.uuid) {
+			this.treeItemsTransfer.clearData(DraggedTreeItemsIdentifier.prototype);
+		}
 	}
 
 	private handleDragAndLog(
@@ -2292,10 +2343,12 @@ export class CustomTreeViewDragAndDrop implements ITreeDragAndDrop<ITreeItem> {
 		}
 		const uuid = generateUuid();
 
-		this.dragCancellationToken = new CancellationTokenSource();
+		this.cancelDragOperation();
+		const cancellationToken = new CancellationTokenSource();
+		this.dragOperation = { uuid, controller: this.dndController, cancellationToken };
 		this.treeViewsDragAndDropService.addDragOperationTransfer(
 			uuid,
-			this.handleDragAndLog(this.dndController, itemHandles, uuid, this.dragCancellationToken.token)
+			this.handleDragAndLog(this.dndController, itemHandles, uuid, cancellationToken.token)
 		);
 		this.treeItemsTransfer.setData([new DraggedTreeItemsIdentifier(uuid)], DraggedTreeItemsIdentifier.prototype);
 		originalEvent.dataTransfer.clearData(Mimes.text);
@@ -2468,11 +2521,17 @@ export class CustomTreeViewDragAndDrop implements ITreeDragAndDrop<ITreeItem> {
 	onDragEnd(originalEvent: DragEvent): void {
 		// Check if the drag was cancelled.
 		if (originalEvent.dataTransfer?.dropEffect === 'none') {
-			this.dragCancellationToken?.cancel();
+			this.cancelDragOperation();
+		} else {
+			// A successful drop may still be awaiting its additional transfer data.
+			this.dragOperation?.cancellationToken.dispose();
+			this.dragOperation = undefined;
 		}
 	}
 
-	dispose(): void {}
+	dispose(): void {
+		this.cancelDragOperation();
+	}
 }
 
 function setCascadingCheckboxUpdates(items: readonly ITreeItem[]) {

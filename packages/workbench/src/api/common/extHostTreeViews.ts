@@ -3,40 +3,40 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type * as vscode from 'vscode';
-import { basename } from '@sidex/base/common/resources.js';
-import { URI } from '@sidex/base/common/uri.js';
+import { coalesce, distinct, equals } from '@sidex/base/common/arrays.js';
+import { asPromise } from '@sidex/base/common/async.js';
+import { CancellationToken, CancellationTokenSource } from '@sidex/base/common/cancellation.js';
 import { Emitter, Event } from '@sidex/base/common/event.js';
-import { Disposable, DisposableStore, dispose, IDisposable } from '@sidex/base/common/lifecycle.js';
+import { IMarkdownString, isMarkdownString } from '@sidex/base/common/htmlContent.js';
+import { Disposable, DisposableStore, dispose, IDisposable, markAsDisposed } from '@sidex/base/common/lifecycle.js';
+import { basename } from '@sidex/base/common/resources.js';
+import { isString, isUndefinedOrNull } from '@sidex/base/common/types.js';
+import { URI } from '@sidex/base/common/uri.js';
+import { ITreeViewsDnDService, TreeViewsDnDService } from '@sidex/editor/common/services/treeViewsDnd.js';
+import { IAccessibilityInformation } from '@sidex/platform/accessibility/common/accessibility.js';
+import { IExtensionDescription } from '@sidex/platform/extensions/common/extensions.js';
+import { ILogService, LogLevel } from '@sidex/platform/log/common/log.js';
+import type * as vscode from 'vscode';
+import {
+	IRevealOptions,
+	ITreeItem,
+	ITreeItemCheckboxState,
+	ITreeItemLabel,
+	NoTreeViewError,
+	TreeCommand,
+	TreeViewItemHandleArg,
+	TreeViewPaneHandleArg
+} from '../../common/views.js';
+import { checkProposedApiEnabled } from '../../services/extensions/common/extensions.js';
 import {
 	CheckboxUpdate,
 	DataTransferDTO,
 	ExtHostTreeViewsShape,
 	MainThreadTreeViewsShape
 } from './extHost.protocol.js';
-import {
-	ITreeItem,
-	TreeViewItemHandleArg,
-	ITreeItemLabel,
-	IRevealOptions,
-	TreeCommand,
-	TreeViewPaneHandleArg,
-	ITreeItemCheckboxState,
-	NoTreeViewError
-} from '../../common/views.js';
-import { ExtHostCommands, CommandsConverter } from './extHostCommands.js';
-import { asPromise } from '@sidex/base/common/async.js';
+import { CommandsConverter, ExtHostCommands } from './extHostCommands.js';
+import { DataTransfer, MarkdownString, ViewBadge } from './extHostTypeConverters.js';
 import * as extHostTypes from './extHostTypes.js';
-import { isUndefinedOrNull, isString } from '@sidex/base/common/types.js';
-import { equals, coalesce, distinct } from '@sidex/base/common/arrays.js';
-import { ILogService, LogLevel } from '@sidex/platform/log/common/log.js';
-import { IExtensionDescription } from '@sidex/platform/extensions/common/extensions.js';
-import { MarkdownString, ViewBadge, DataTransfer } from './extHostTypeConverters.js';
-import { IMarkdownString, isMarkdownString } from '@sidex/base/common/htmlContent.js';
-import { CancellationToken, CancellationTokenSource } from '@sidex/base/common/cancellation.js';
-import { ITreeViewsDnDService, TreeViewsDnDService } from '@sidex/editor/common/services/treeViewsDnd.js';
-import { IAccessibilityInformation } from '@sidex/platform/accessibility/common/accessibility.js';
-import { checkProposedApiEnabled } from '../../services/extensions/common/extensions.js';
 
 type TreeItemHandle = string;
 
@@ -204,14 +204,19 @@ export class ExtHostTreeViews extends Disposable implements ExtHostTreeViewsShap
 					this._treeViews.delete(viewId);
 					this._proxy.$disposeTree(viewId);
 				}
-				treeView.dispose();
+				this._store.deleteAndLeak(view);
+				markAsDisposed(view);
+				this._store.delete(treeView);
 			}
 		};
 		this._register(view);
 		return view as vscode.TreeView<T>;
 	}
 
-	async $getChildren(treeViewId: string, treeItemHandles?: string[]): Promise<(number | ITreeItem)[][] | undefined> {
+	async $getChildren(
+		treeViewId: string,
+		treeItemHandles?: string[]
+	): Promise<(readonly (number | ITreeItem)[])[] | undefined> {
 		const treeView = this._treeViews.get(treeViewId);
 		if (!treeView) {
 			return Promise.reject(new NoTreeViewError(treeViewId));
@@ -289,18 +294,27 @@ export class ExtHostTreeViews extends Disposable implements ExtHostTreeViewsShap
 			return Promise.reject(new NoTreeViewError(sourceViewId));
 		}
 
-		const treeDataTransfer = await this._addAdditionalTransferItems(
-			new extHostTypes.DataTransfer(),
-			treeView,
-			sourceTreeItemHandles,
-			token,
-			operationUuid
-		);
-		if (!treeDataTransfer || token.isCancellationRequested) {
-			return;
+		try {
+			const treeDataTransfer = await this._addAdditionalTransferItems(
+				new extHostTypes.DataTransfer(),
+				treeView,
+				sourceTreeItemHandles,
+				token,
+				operationUuid
+			);
+			if (!treeDataTransfer || token.isCancellationRequested) {
+				this.$releaseDragOperation(operationUuid);
+				return;
+			}
+			return await DataTransfer.from(treeDataTransfer);
+		} catch (error) {
+			this.$releaseDragOperation(operationUuid);
+			throw error;
 		}
+	}
 
-		return DataTransfer.from(treeDataTransfer);
+	$releaseDragOperation(operationUuid: string): void {
+		this._treeDragAndDropService.removeDragOperationTransfer(operationUuid);
 	}
 
 	async $hasResolve(treeViewId: string): Promise<boolean> {
@@ -605,7 +619,7 @@ class ExtHostTreeView<T> extends Disposable {
 		}
 	}
 
-	async getChildren(parentHandle: TreeItemHandle | Root): Promise<ITreeItem[] | undefined> {
+	async getChildren(parentHandle: TreeItemHandle | Root): Promise<readonly ITreeItem[] | undefined> {
 		const parentElement = parentHandle ? this.getExtensionElement(parentHandle) : undefined;
 		if (parentHandle && !parentElement) {
 			this._logService.error(`No tree item with id \'${parentHandle}\' found.`);

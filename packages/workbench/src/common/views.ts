@@ -3,29 +3,29 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Command } from '@sidex/editor/common/languages.js';
-import { UriComponents, URI } from '@sidex/base/common/uri.js';
-import { Event, Emitter } from '@sidex/base/common/event.js';
-import { ContextKeyExpression } from '@sidex/platform/contextkey/common/contextkey.js';
-import { localize } from '@sidex/base/nls.js';
-import { createDecorator } from '@sidex/platform/instantiation/common/instantiation.js';
-import { IDisposable, Disposable, toDisposable } from '@sidex/base/common/lifecycle.js';
-import { ThemeIcon } from '@sidex/base/common/themables.js';
+import { CancellationToken } from '@sidex/base/common/cancellation.js';
+import { Codicon } from '@sidex/base/common/codicons.js';
+import { VSDataTransfer } from '@sidex/base/common/dataTransfer.js';
+import { Emitter, Event } from '@sidex/base/common/event.js';
+import { IMarkdownString, MarkdownString } from '@sidex/base/common/htmlContent.js';
+import { Disposable, IDisposable, toDisposable } from '@sidex/base/common/lifecycle.js';
 import { getOrSet, SetMap } from '@sidex/base/common/map.js';
-import { Registry } from '@sidex/platform/registry/common/platform.js';
-import { IKeybindings } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
+import { mixin } from '@sidex/base/common/objects.js';
+import Severity from '@sidex/base/common/severity.js';
+import { ThemeIcon } from '@sidex/base/common/themables.js';
+import { URI, UriComponents } from '@sidex/base/common/uri.js';
+import { localize } from '@sidex/base/nls.js';
+import { Command } from '@sidex/editor/common/languages.js';
+import { IAccessibilityInformation } from '@sidex/platform/accessibility/common/accessibility.js';
+import { ILocalizedString } from '@sidex/platform/action/common/action.js';
+import { ContextKeyExpression } from '@sidex/platform/contextkey/common/contextkey.js';
 import { ExtensionIdentifier } from '@sidex/platform/extensions/common/extensions.js';
 import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
+import { createDecorator } from '@sidex/platform/instantiation/common/instantiation.js';
+import { IKeybindings } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
 import { IProgressIndicator } from '@sidex/platform/progress/common/progress.js';
-import Severity from '@sidex/base/common/severity.js';
-import { IAccessibilityInformation } from '@sidex/platform/accessibility/common/accessibility.js';
-import { IMarkdownString, MarkdownString } from '@sidex/base/common/htmlContent.js';
-import { mixin } from '@sidex/base/common/objects.js';
-import { Codicon } from '@sidex/base/common/codicons.js';
+import { Registry } from '@sidex/platform/registry/common/platform.js';
 import { registerIcon } from '@sidex/platform/theme/common/iconRegistry.js';
-import { CancellationToken } from '@sidex/base/common/cancellation.js';
-import { VSDataTransfer } from '@sidex/base/common/dataTransfer.js';
-import { ILocalizedString } from '@sidex/platform/action/common/action.js';
 
 export const VIEWS_LOG_ID = 'views';
 export const VIEWS_LOG_NAME = localize('views log', 'Views');
@@ -860,7 +860,7 @@ export interface ITreeItem {
 
 	command?: TreeCommand;
 
-	children?: ITreeItem[];
+	children?: readonly ITreeItem[];
 
 	parent?: ITreeItem;
 
@@ -943,8 +943,8 @@ export class NoTreeViewError extends Error {
 export interface ITreeViewDataProvider {
 	readonly isTreeEmpty?: boolean;
 	readonly onDidChangeEmpty?: Event<void>;
-	getChildren(element?: ITreeItem): Promise<ITreeItem[] | undefined>;
-	getChildrenBatch?(element?: ITreeItem[]): Promise<ITreeItem[][] | undefined>;
+	getChildren(element?: ITreeItem): Promise<readonly ITreeItem[] | undefined>;
+	getChildrenBatch?(element?: ITreeItem[]): Promise<(readonly ITreeItem[])[] | undefined>;
 }
 
 export interface ITreeViewDragAndDropController {
@@ -955,6 +955,7 @@ export interface ITreeViewDragAndDropController {
 		operationUuid: string,
 		token: CancellationToken
 	): Promise<VSDataTransfer | undefined>;
+	handleDragEnd?(operationUuid: string): void;
 	handleDrop(
 		elements: VSDataTransfer,
 		target: ITreeItem | undefined,

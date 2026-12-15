@@ -2393,7 +2393,10 @@ export interface ExtHostTreeViewsShape {
 	 * for [x,y] returns
 	 * [[1,z]], where the inner array is [original index, ...children]
 	 */
-	$getChildren(treeViewId: string, treeItemHandles?: string[]): Promise<(number | ITreeItem)[][] | undefined>;
+	$getChildren(
+		treeViewId: string,
+		treeItemHandles?: string[]
+	): Promise<(readonly (number | ITreeItem)[])[] | undefined>;
 	$handleDrop(
 		destinationViewId: string,
 		requestId: number,
@@ -2410,6 +2413,7 @@ export interface ExtHostTreeViewsShape {
 		operationUuid: string,
 		token: CancellationToken
 	): Promise<DataTransferDTO | undefined>;
+	$releaseDragOperation(operationUuid: string): void;
 	$setExpanded(treeViewId: string, treeItemHandle: string, expanded: boolean): void;
 	$setSelectionAndFocus(treeViewId: string, selectionHandles: string[], focusHandle: string): void;
 	$setVisible(treeViewId: string, visible: boolean): void;
