@@ -3,44 +3,44 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Disposable, DisposableMap, DisposableStore } from '@sidex/base/common/lifecycle.js';
-import {
-	ExtHostContext,
-	MainThreadTreeViewsShape,
-	ExtHostTreeViewsShape,
-	MainContext,
-	CheckboxUpdate
-} from '../common/extHost.protocol.js';
-import {
-	ITreeItem,
-	ITreeView,
-	IViewsRegistry,
-	ITreeViewDescriptor,
-	IRevealOptions,
-	Extensions,
-	ResolvableTreeItem,
-	ITreeViewDragAndDropController,
-	IViewBadge,
-	NoTreeViewError,
-	ITreeViewDataProvider
-} from '../../common/views.js';
-import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
 import { distinct } from '@sidex/base/common/arrays.js';
-import { INotificationService } from '@sidex/platform/notification/common/notification.js';
-import { isUndefinedOrNull, isNumber } from '@sidex/base/common/types.js';
-import { Registry } from '@sidex/platform/registry/common/platform.js';
-import { IExtensionService } from '../../services/extensions/common/extensions.js';
-import { ILogService } from '@sidex/platform/log/common/log.js';
+import { VSBuffer } from '@sidex/base/common/buffer.js';
 import { CancellationToken } from '@sidex/base/common/cancellation.js';
 import { createStringDataTransferItem, UriList, VSDataTransfer } from '@sidex/base/common/dataTransfer.js';
-import { Mimes } from '@sidex/base/common/mime.js';
-import { URI } from '@sidex/base/common/uri.js';
-import { VSBuffer } from '@sidex/base/common/buffer.js';
-import { DataTransferFileCache } from '../common/shared/dataTransferCache.js';
-import * as typeConvert from '../common/extHostTypeConverters.js';
 import { IMarkdownString } from '@sidex/base/common/htmlContent.js';
-import { IViewsService } from '../../services/views/common/viewsService.js';
+import { Disposable, DisposableMap, DisposableStore } from '@sidex/base/common/lifecycle.js';
+import { Mimes } from '@sidex/base/common/mime.js';
+import { isNumber, isUndefinedOrNull } from '@sidex/base/common/types.js';
+import { URI } from '@sidex/base/common/uri.js';
+import { ILogService } from '@sidex/platform/log/common/log.js';
+import { INotificationService } from '@sidex/platform/notification/common/notification.js';
+import { Registry } from '@sidex/platform/registry/common/platform.js';
 import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
+import {
+	Extensions,
+	IRevealOptions,
+	ITreeItem,
+	ITreeView,
+	ITreeViewDataProvider,
+	ITreeViewDescriptor,
+	ITreeViewDragAndDropController,
+	IViewBadge,
+	IViewsRegistry,
+	NoTreeViewError,
+	ResolvableTreeItem
+} from '../../common/views.js';
+import { IExtensionService } from '../../services/extensions/common/extensions.js';
+import { extHostNamedCustomer, IExtHostContext } from '../../services/extensions/common/extHostCustomers.js';
+import { IViewsService } from '../../services/views/common/viewsService.js';
+import {
+	CheckboxUpdate,
+	ExtHostContext,
+	ExtHostTreeViewsShape,
+	MainContext,
+	MainThreadTreeViewsShape
+} from '../common/extHost.protocol.js';
+import * as typeConvert from '../common/extHostTypeConverters.js';
+import { DataTransferFileCache } from '../common/shared/dataTransferCache.js';
 
 @extHostNamedCustomer(MainContext.MainThreadTreeViews)
 export class MainThreadTreeViews extends Disposable implements MainThreadTreeViewsShape {
@@ -185,9 +185,11 @@ export class MainThreadTreeViews extends Disposable implements MainThreadTreeVie
 	public async $disposeTree(treeViewId: string): Promise<void> {
 		const viewer = this.getTreeView(treeViewId);
 		if (viewer) {
+			viewer.dragAndDropController = undefined;
 			viewer.dataProvider = undefined;
 		}
 
+		this._dndControllers.delete(treeViewId);
 		this._dataProviders.deleteAndDispose(treeViewId);
 	}
 
@@ -292,6 +294,7 @@ export class MainThreadTreeViews extends Disposable implements MainThreadTreeVie
 		for (const dataprovider of this._dataProviders) {
 			const treeView = this.getTreeView(dataprovider[0]);
 			if (treeView) {
+				treeView.dragAndDropController = undefined;
 				treeView.dataProvider = undefined;
 			}
 		}
@@ -378,6 +381,10 @@ class TreeViewDragAndDropController implements ITreeViewDragAndDropController {
 	public resolveDropFileData(requestId: number, dataItemId: string): Promise<VSBuffer> {
 		return this.dataTransfersCache.resolveFileData(requestId, dataItemId);
 	}
+
+	handleDragEnd(operationUuid: string): void {
+		this._proxy.$releaseDragOperation(operationUuid);
+	}
 }
 
 class TreeViewDataProvider implements ITreeViewDataProvider {
@@ -392,12 +399,12 @@ class TreeViewDataProvider implements ITreeViewDataProvider {
 		this.hasResolve = this._proxy.$hasResolve(this.treeViewId);
 	}
 
-	async getChildren(treeItem?: ITreeItem): Promise<ITreeItem[] | undefined> {
+	async getChildren(treeItem?: ITreeItem): Promise<readonly ITreeItem[] | undefined> {
 		const batches = await this.getChildrenBatch(treeItem ? [treeItem] : undefined);
 		return batches?.[0];
 	}
 
-	getChildrenBatch(treeItems?: ITreeItem[]): Promise<ITreeItem[][] | undefined> {
+	getChildrenBatch(treeItems?: ITreeItem[]): Promise<(readonly ITreeItem[])[] | undefined> {
 		if (!treeItems) {
 			this.itemsMap.clear();
 		}
@@ -417,12 +424,12 @@ class TreeViewDataProvider implements ITreeViewDataProvider {
 		);
 	}
 
-	private convertTransferChildren(parents: ITreeItem[], children: (number | ITreeItem)[][] | undefined) {
-		const convertedChildren: (ITreeItem[] | undefined)[] = Array(parents.length);
+	private convertTransferChildren(parents: ITreeItem[], children: (readonly (number | ITreeItem)[])[] | undefined) {
+		const convertedChildren: (readonly ITreeItem[] | undefined)[] = Array(parents.length);
 		if (children) {
 			for (const childGroup of children) {
 				const childGroupIndex = childGroup[0] as number;
-				convertedChildren[childGroupIndex] = childGroup.slice(1) as ITreeItem[];
+				convertedChildren[childGroupIndex] = childGroup.slice(1) as readonly ITreeItem[];
 			}
 		}
 		return convertedChildren;
@@ -471,7 +478,7 @@ class TreeViewDataProvider implements ITreeViewDataProvider {
 	}
 
 	private async postGetChildren(
-		elementGroups: (ITreeItem[] | undefined)[] | undefined
+		elementGroups: (readonly ITreeItem[] | undefined)[] | undefined
 	): Promise<ResolvableTreeItem[][] | undefined> {
 		if (elementGroups === undefined) {
 			return undefined;
