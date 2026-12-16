@@ -3,23 +3,27 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { MainContext, MainThreadLanguagesShape, IMainContext, ExtHostLanguagesShape } from './extHost.protocol.js';
+import { disposableTimeout } from '@sidex/base/common/async.js';
+import { Emitter } from '@sidex/base/common/event.js';
+import { DisposableStore, IDisposable } from '@sidex/base/common/lifecycle.js';
+import Severity from '@sidex/base/common/severity.js';
+import { IURITransformer } from '@sidex/base/common/uriIpc.js';
+import { IExtensionDescription } from '@sidex/platform/extensions/common/extensions.js';
 import type * as vscode from 'vscode';
+import { checkProposedApiEnabled } from '../../services/extensions/common/extensions.js';
+import { ExtHostLanguagesShape, IMainContext, MainContext, MainThreadLanguagesShape } from './extHost.protocol.js';
+import { CommandsConverter } from './extHostCommands.js';
 import { ExtHostDocuments } from './extHostDocuments.js';
 import * as typeConvert from './extHostTypeConverters.js';
-import { StandardTokenType, Range, Position, LanguageStatusSeverity } from './extHostTypes.js';
-import Severity from '@sidex/base/common/severity.js';
-import { disposableTimeout } from '@sidex/base/common/async.js';
-import { DisposableStore, IDisposable } from '@sidex/base/common/lifecycle.js';
-import { IExtensionDescription } from '@sidex/platform/extensions/common/extensions.js';
-import { CommandsConverter } from './extHostCommands.js';
-import { IURITransformer } from '@sidex/base/common/uriIpc.js';
-import { checkProposedApiEnabled } from '../../services/extensions/common/extensions.js';
+import { LanguageStatusSeverity, Position, Range, StandardTokenType } from './extHostTypes.js';
 
 export class ExtHostLanguages implements ExtHostLanguagesShape {
 	private readonly _proxy: MainThreadLanguagesShape;
 
 	private _languageIds: string[] = [];
+
+	private readonly _onDidChangeSyntaxHighlighting = new Emitter<void>();
+	readonly onDidChangeSyntaxHighlighting = this._onDidChangeSyntaxHighlighting.event;
 
 	constructor(
 		mainContext: IMainContext,
@@ -32,6 +36,15 @@ export class ExtHostLanguages implements ExtHostLanguagesShape {
 
 	$acceptLanguageIds(ids: string[]): void {
 		this._languageIds = ids;
+	}
+
+	$acceptSyntaxHighlightingThemeChanged(): void {
+		this._onDidChangeSyntaxHighlighting.fire();
+	}
+
+	async computeFullSyntaxHighlighting(source: string, languageId: string): Promise<vscode.SyntaxHighlightingResult> {
+		const result = await this._proxy.$computeFullSyntaxHighlighting(source, languageId);
+		return result as vscode.SyntaxHighlightingResult;
 	}
 
 	async getLanguages(): Promise<string[]> {
