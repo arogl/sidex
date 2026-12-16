@@ -272,7 +272,7 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 	);
 	const extHostQuickDiff = rpcProtocol.set(
 		ExtHostContext.ExtHostQuickDiff,
-		new ExtHostQuickDiff(rpcProtocol, uriTransformer)
+		new ExtHostQuickDiff(rpcProtocol, extHostDocuments, uriTransformer)
 	);
 	const extHostComment = rpcProtocol.set(
 		ExtHostContext.ExtHostComments,
@@ -1097,6 +1097,14 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 				checkProposedApiEnabled(extension, 'tokenInformation');
 				return extHostLanguages.tokenAtPosition(doc, pos);
 			},
+			computeFullSyntaxHighlighting(source: string, languageId: string) {
+				checkProposedApiEnabled(extension, 'documentSyntaxHighlighting');
+				return extHostLanguages.computeFullSyntaxHighlighting(source, languageId);
+			},
+			get onDidChangeSyntaxHighlighting() {
+				checkProposedApiEnabled(extension, 'documentSyntaxHighlighting');
+				return extHostLanguages.onDidChangeSyntaxHighlighting;
+			},
 			registerInlayHintsProvider(
 				selector: vscode.DocumentSelector,
 				provider: vscode.InlayHintsProvider
@@ -1473,6 +1481,10 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 					label,
 					rootUri
 				);
+			},
+			createSourceControlDiffInformation(uri: vscode.Uri): vscode.SourceControlDiffInformationProvider {
+				checkProposedApiEnabled(extension, 'textEditorDiffInformation');
+				return extHostQuickDiff.createSourceControlDiffInformation(uri);
 			},
 			get tabGroups(): vscode.TabGroups {
 				return extHostEditorTabs.tabGroups;
@@ -2325,6 +2337,7 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 			TimelineItem: extHostTypes.TimelineItem,
 			TimelineTriggerKind: extHostTypes.TimelineTriggerKind,
 			PortAttributes: extHostTypes.PortAttributes,
+			SyntaxHighlightingTokenFontStyle: extHostTypes.SyntaxHighlightingTokenFontStyle,
 			LinkedEditingRanges: extHostTypes.LinkedEditingRanges,
 			TestResultState: extHostTypes.TestResultState,
 			TestRunRequest: extHostTypes.TestRunRequest,

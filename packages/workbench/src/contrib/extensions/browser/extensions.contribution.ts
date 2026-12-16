@@ -15,9 +15,10 @@ import { Schemas } from '@sidex/base/common/network.js';
 import { isNative, isWeb } from '@sidex/base/common/platform.js';
 import { PolicyCategory } from '@sidex/base/common/policy.js';
 import { URI, UriComponents } from '@sidex/base/common/uri.js';
+import { localize, localize2 } from '@sidex/base/nls.js';
 import { MultiCommand } from '@sidex/editor/browser/editorExtensions.js';
 import { CopyAction, CutAction, PasteAction } from '@sidex/editor/contrib/clipboard/browser/clipboard.js';
-import { localize, localize2 } from '@sidex/base/nls.js';
+import { DEFAULT_ACCOUNT_SIGN_IN_COMMAND } from '@sidex/platform/accounts/common/nullDefaultAccount.js';
 import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
 import {
 	Action2,
@@ -94,7 +95,6 @@ import {
 	Extensions as ViewContainerExtensions,
 	ViewContainerLocation
 } from '../../../common/views.js';
-import { DEFAULT_ACCOUNT_SIGN_IN_COMMAND } from '@sidex/platform/accounts/common/nullDefaultAccount.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import {
 	EnablementState,
@@ -123,9 +123,9 @@ import {
 	CONTEXT_EXTENSIONS_GALLERY_STATUS,
 	CONTEXT_HAS_GALLERY,
 	DefaultViewsContext,
+	EXTENSIONS_CATEGORY,
 	ExtensionEditorTab,
 	ExtensionRuntimeActionType,
-	EXTENSIONS_CATEGORY,
 	extensionsFilterSubMenu,
 	extensionsSearchActionsMenu,
 	HasOutdatedExtensionsContext,
@@ -149,6 +149,7 @@ import { ExtensionsInput } from '../common/extensionsInput.js';
 import { KeymapExtensions } from '../common/extensionsUtils.js';
 import { ShowRuntimeExtensionsAction } from './abstractRuntimeExtensionsEditor.js';
 import { ExtensionEditor } from './extensionEditor.js';
+import { ExtensionEnablementContextKeysContribution } from './extensionEnablementContext.js';
 import { ExtensionEnablementWorkspaceTrustTransitionParticipant } from './extensionEnablementWorkspaceTrustTransitionParticipant.js';
 import { ExtensionRecommendationNotificationService } from './extensionRecommendationNotificationService.js';
 import { ExtensionRecommendationsService } from './extensionRecommendationsService.js';
@@ -2754,6 +2755,7 @@ workbenchRegistry.registerWorkbenchContribution(
 	LifecyclePhase.Restored
 );
 workbenchRegistry.registerWorkbenchContribution(ExtensionsCompletionItemsProvider, LifecyclePhase.Restored);
+workbenchRegistry.registerWorkbenchContribution(ExtensionEnablementContextKeysContribution, LifecyclePhase.Restored);
 workbenchRegistry.registerWorkbenchContribution(UnsupportedExtensionsMigrationContrib, LifecyclePhase.Eventually);
 workbenchRegistry.registerWorkbenchContribution(TrustedPublishersInitializer, LifecyclePhase.Eventually);
 workbenchRegistry.registerWorkbenchContribution(ExtensionMarketplaceStatusUpdater, LifecyclePhase.Eventually);

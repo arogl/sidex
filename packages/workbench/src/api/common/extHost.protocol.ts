@@ -52,6 +52,7 @@ import * as files from '@sidex/platform/files/common/files.js';
 import { ResourceLabelFormatter } from '@sidex/platform/label/common/label.js';
 import { ILoggerOptions, ILoggerResource, LogLevel } from '@sidex/platform/log/common/log.js';
 import { IMarkerData } from '@sidex/platform/markers/common/markers.js';
+import { NotificationTelemetryId } from '@sidex/platform/notification/common/notificationTelemetry.js';
 import { IProgressOptions, IProgressStep } from '@sidex/platform/progress/common/progress.js';
 import * as quickInput from '@sidex/platform/quickinput/common/quickInput.js';
 import { IRemoteConnectionData, TunnelDescription } from '@sidex/platform/remote/common/remoteAuthorityResolver.js';
@@ -891,8 +892,20 @@ export interface MainThreadLanguagesShape extends IDisposable {
 		resource: UriComponents,
 		position: IPosition
 	): Promise<undefined | { type: StandardTokenType; range: IRange }>;
+	$computeFullSyntaxHighlighting(source: string, languageId: string): Promise<ISyntaxHighlightingResultDto>;
 	$setLanguageStatus(handle: number, status: ILanguageStatus): void;
 	$removeLanguageStatus(handle: number): void;
+}
+
+export interface ISyntaxHighlightingTokenDto {
+	readonly length: number;
+	readonly foreground: number;
+	readonly fontStyle: number;
+}
+
+export interface ISyntaxHighlightingResultDto {
+	readonly tokens: ISyntaxHighlightingTokenDto[];
+	readonly colorMap: string[];
 }
 
 export interface MainThreadMessageOptions {
@@ -919,13 +932,19 @@ export interface MainThreadOutputServiceShape extends IDisposable {
 	$dispose(channelId: string): Promise<void>;
 }
 
+export interface IProgressOptionsDto
+	extends Omit<IProgressOptions, 'title' | 'legacyExtensionLinkParsing' | 'telemetry'> {
+	readonly title?: string;
+	readonly telemetryId?: NotificationTelemetryId;
+}
+
+export interface IProgressStepDto extends Omit<IProgressStep, 'message'> {
+	message?: string;
+}
+
 export interface MainThreadProgressShape extends IDisposable {
-	$startProgress(
-		handle: number,
-		options: Omit<IProgressOptions, 'title'> & { readonly title?: string },
-		extensionId?: string
-	): Promise<void>;
-	$progressReport(handle: number, message: Omit<IProgressStep, 'message'> & { readonly message?: string }): void;
+	$startProgress(handle: number, options: IProgressOptionsDto, extensionId?: string): Promise<void>;
+	$progressReport(handle: number, message: IProgressStepDto): void;
 	$progressEnd(handle: number): void;
 }
 
@@ -2156,6 +2175,8 @@ export interface MainThreadQuickDiffShape extends IDisposable {
 		rootUri: UriComponents | undefined
 	): Promise<void>;
 	$unregisterQuickDiffProvider(handle: number): Promise<void>;
+	$createSourceControlDiffInformation(handle: number, uri: UriComponents): Promise<void>;
+	$disposeSourceControlDiffInformation(handle: number): Promise<void>;
 }
 
 export type DebugSessionUUID = string;
@@ -2624,6 +2645,7 @@ export interface ExtHostFileSystemEventServiceShape {
 
 export interface ExtHostLanguagesShape {
 	$acceptLanguageIds(ids: string[]): void;
+	$acceptSyntaxHighlightingThemeChanged(): void;
 }
 
 export interface ExtHostHeapServiceShape {
@@ -3456,6 +3478,7 @@ export interface ExtHostQuickDiffShape {
 		uri: UriComponents,
 		token: CancellationToken
 	): Promise<UriComponents | null>;
+	$acceptSourceControlDiffInformation(handle: number, diffInformation: ITextEditorDiffInformation | undefined): void;
 }
 
 export interface ExtHostShareShape {
