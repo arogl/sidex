@@ -24,7 +24,7 @@
 .monaco-editor-pane-placeholder .editor-placeholder-label-container {
 	font-size: 32px;
 	font-weight: 200;
-	color: rgba(200, 200, 200, 0.08);
+	color: var(--vscode-descriptionForeground, #505050);
 	max-width: 500px;
 	text-align: center;
 	user-select: none;
