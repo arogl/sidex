@@ -34,6 +34,7 @@ import './mainThreadDiagnostics.js';
 import './mainThreadDialogs.js';
 import './mainThreadDocumentContentProviders.js';
 import './mainThreadDocuments.js';
+import './mainThreadDocumentDiff.js';
 import './mainThreadDocumentsAndEditors.js';
 import './mainThreadEditor.js';
 import './mainThreadEditors.js';
