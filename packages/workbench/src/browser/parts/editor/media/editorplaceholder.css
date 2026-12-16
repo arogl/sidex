@@ -42,5 +42,7 @@
 }
 
 .monaco-editor-pane-placeholder .editor-placeholder-buttons-container {
-	display: none;
+	display: flex;
+	justify-content: center;
+	max-width: 500px;
 }
