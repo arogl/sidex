@@ -265,7 +265,7 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 	);
 	const extHostQuickDiff = rpcProtocol.set(
 		ExtHostContext.ExtHostQuickDiff,
-		new ExtHostQuickDiff(rpcProtocol, uriTransformer)
+		new ExtHostQuickDiff(rpcProtocol, extHostDocuments, uriTransformer)
 	);
 	const extHostComment = rpcProtocol.set(
 		ExtHostContext.ExtHostComments,
@@ -1474,6 +1474,10 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
 					label,
 					rootUri
 				);
+			},
+			createSourceControlDiffInformation(uri: vscode.Uri): vscode.SourceControlDiffInformationProvider {
+				checkProposedApiEnabled(extension, 'textEditorDiffInformation');
+				return extHostQuickDiff.createSourceControlDiffInformation(uri);
 			},
 			get tabGroups(): vscode.TabGroups {
 				return extHostEditorTabs.tabGroups;
