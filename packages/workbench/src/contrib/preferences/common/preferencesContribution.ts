@@ -12,27 +12,27 @@ import {
 	Extensions,
 	IConfigurationRegistry
 } from '@sidex/platform/configuration/common/configurationRegistry.js';
+import { IFileService } from '@sidex/platform/files/common/files.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 import { Registry } from '@sidex/platform/registry/common/platform.js';
 import { IWorkspaceContextService, WorkbenchState } from '@sidex/platform/workspace/common/workspace.js';
 import { workbenchConfigurationNodeBase } from '../../../common/configuration.js';
 import { IWorkbenchContribution } from '../../../common/contributions.js';
-import { EditorInputWithOptions } from '../../../common/editor.js';
 import { SideBySideEditorInput } from '../../../common/editor/sideBySideEditorInput.js';
+import { EditorInputWithOptions } from '../../../common/editor.js';
 import {
-	RegisteredEditorPriority,
-	IEditorResolverService
+	IEditorResolverService,
+	RegisteredEditorPriority
 } from '../../../services/editor/common/editorResolverService.js';
-import { ITextEditorService } from '../../../services/textfile/common/textEditorService.js';
 import {
 	DEFAULT_SETTINGS_EDITOR_SETTING,
 	FOLDER_SETTINGS_PATH,
 	IPreferencesService,
 	USE_SPLIT_JSON_SETTING
 } from '../../../services/preferences/common/preferences.js';
+import { ITextEditorService } from '../../../services/textfile/common/textEditorService.js';
 import { IUserDataProfileService } from '../../../services/userDataProfile/common/userDataProfile.js';
-import { IFileService } from '@sidex/platform/files/common/files.js';
 import { SettingsFileSystemProvider } from './settingsFilesystemProvider.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
 
 export class PreferencesContribution extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.preferences';
@@ -138,7 +138,7 @@ registry.registerConfiguration({
 			type: 'boolean',
 			description: nls.localize(
 				'enableNaturalLanguageSettingsSearch',
-				'Controls whether to enable the natural language search mode for settings. The natural language search is provided by a Microsoft online service.'
+				'Controls whether to enable the natural language search mode for settings.'
 			),
 			default: true,
 			scope: ConfigurationScope.WINDOW,

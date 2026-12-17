@@ -271,7 +271,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			],
 			description: localize(
 				'extensions.autoUpdate',
-				'Controls the automatic update behavior of extensions. The updates are fetched from a Microsoft online service.'
+				'Controls the automatic update behavior of extensions. The updates are fetched from Open VSX.'
 			),
 			default: true,
 			scope: ConfigurationScope.APPLICATION,
@@ -281,7 +281,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 			type: 'boolean',
 			description: localize(
 				'extensionsCheckUpdates',
-				'When enabled, automatically checks extensions for updates. If an extension has an update, it is marked as outdated in the Extensions view. The updates are fetched from a Microsoft online service.'
+				'When enabled, automatically checks extensions for updates. If an extension has an update, it is marked as outdated in the Extensions view. The updates are fetched from Open VSX.'
 			),
 			default: true,
 			scope: ConfigurationScope.APPLICATION,
