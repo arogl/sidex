@@ -515,7 +515,7 @@ export class SidexSettingsPanel extends Disposable {
 				break;
 			case 'docs':
 				// The old docs subdomain is dead and no replacement is hosted yet; the README is the real docs entry point.
-				window.open('https://github.com/Sidenai/sidex#readme', '_blank');
+				window.open('https://github.com/arogl/sidex#readme', '_blank');
 				break;
 		}
 	}

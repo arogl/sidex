@@ -287,7 +287,7 @@ func (c *Client) StreamChatWithOptions(messages []Message, tools []ToolDef, syst
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
-	req.Header.Set("HTTP-Referer", "https://github.com/Sidenai/sidex")
+	req.Header.Set("HTTP-Referer", "https://github.com/arogl/sidex")
 	req.Header.Set("X-Title", "SideX")
 
 	resp, err := c.httpClient.Do(req)

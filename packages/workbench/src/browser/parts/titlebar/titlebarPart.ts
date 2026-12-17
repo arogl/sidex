@@ -4,120 +4,120 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/titlebarpart.css';
-import { localize, localize2 } from '@sidex/base/nls.js';
-import { MultiWindowParts, Part } from '../../part.js';
-import { ITitleService } from '../../../services/title/browser/titleService.js';
 import { getWCOTitlebarAreaRect, getZoomFactor, isWCOEnabled } from '@sidex/base/browser/browser.js';
 import {
-	MenuBarVisibility,
-	getTitleBarStyle,
-	getMenuBarVisibility,
-	hasCustomTitlebar,
-	hasNativeTitlebar,
-	DEFAULT_CUSTOM_TITLEBAR_HEIGHT,
-	getWindowControlsStyle,
-	WindowControlsStyle,
-	TitlebarStyle,
-	MenuSettings,
-	hasNativeMenu
-} from '@sidex/platform/window/common/window.js';
-import { IContextMenuService } from '@sidex/platform/contextview/browser/contextView.js';
+	$,
+	addDisposableListener,
+	append,
+	Dimension,
+	EventHelper,
+	EventType,
+	getActiveDocument,
+	getWindow,
+	getWindowId,
+	isAncestor,
+	isHTMLElement,
+	prepend,
+	reset
+} from '@sidex/base/browser/dom.js';
 import { StandardMouseEvent } from '@sidex/base/browser/mouseEvent.js';
-import {
-	IConfigurationService,
-	IConfigurationChangeEvent
-} from '@sidex/platform/configuration/common/configuration.js';
+import { ActionsOrientation, IActionViewItem, prepareActions } from '@sidex/base/browser/ui/actionbar/actionbar.js';
+import { IBaseActionViewItemOptions } from '@sidex/base/browser/ui/actionbar/actionViewItems.js';
+import { AnchorAlignment } from '@sidex/base/browser/ui/contextview/contextview.js';
+import { IView } from '@sidex/base/browser/ui/grid/grid.js';
+import { IHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegate.js';
+import { createInstantHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegateFactory.js';
+import { HoverPosition } from '@sidex/base/browser/ui/hover/hoverWidget.js';
+import { CodeWindow, mainWindow } from '@sidex/base/browser/window.js';
+import { ActionRunner, IAction, Separator, toAction } from '@sidex/base/common/actions.js';
+import { Color } from '@sidex/base/common/color.js';
+import { safeIntl } from '@sidex/base/common/date.js';
+import { Emitter, Event } from '@sidex/base/common/event.js';
+import { ResolvedKeybinding } from '@sidex/base/common/keybindings.js';
 import { DisposableStore, IDisposable, MutableDisposable } from '@sidex/base/common/lifecycle.js';
-import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
+import { autorun, derived } from '@sidex/base/common/observable.js';
+import { isLinux, isMacintosh, isNative, isWeb, isWindows, platformLocale } from '@sidex/base/common/platform.js';
+import { URI } from '@sidex/base/common/uri.js';
+import { localize, localize2 } from '@sidex/base/nls.js';
+import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
+import {
+	createActionViewItem,
+	fillInActionBarActions
+} from '@sidex/platform/actions/browser/menuEntryActionViewItem.js';
+import { HiddenItemStrategy, MenuWorkbenchToolBar, WorkbenchToolBar } from '@sidex/platform/actions/browser/toolbar.js';
+import { Action2, IMenu, IMenuService, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { CommandsRegistry, ICommandService } from '@sidex/platform/commands/common/commands.js';
+import {
+	IConfigurationChangeEvent,
+	IConfigurationService
+} from '@sidex/platform/configuration/common/configuration.js';
+import { IContextKey, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
+import { IContextMenuService } from '@sidex/platform/contextview/browser/contextView.js';
+import { IInstantiationService, ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
+import { ServiceCollection } from '@sidex/platform/instantiation/common/serviceCollection.js';
+import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
+import { ILabelService } from '@sidex/platform/label/common/label.js';
+import { IStorageService, StorageScope } from '@sidex/platform/storage/common/storage.js';
 import { IThemeService } from '@sidex/platform/theme/common/themeService.js';
+import { IUpdateService } from '@sidex/platform/update/common/update.js';
+import {
+	DEFAULT_CUSTOM_TITLEBAR_HEIGHT,
+	getMenuBarVisibility,
+	getTitleBarStyle,
+	getWindowControlsStyle,
+	hasCustomTitlebar,
+	hasNativeMenu,
+	hasNativeTitlebar,
+	MenuBarVisibility,
+	MenuSettings,
+	TitlebarStyle,
+	WindowControlsStyle
+} from '@sidex/platform/window/common/window.js';
+import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
+import { ACCOUNTS_ACTIVITY_ID, GLOBAL_ACTIVITY_ID } from '../../../common/activity.js';
+import { IsCompactTitleBarContext, TitleBarVisibleContext } from '../../../common/contextkeys.js';
+import {
+	EditorResourceAccessor,
+	IEditorCommandsContext,
+	IEditorPartOptionsChangeEvent,
+	IToolbarActions,
+	SideBySideEditor
+} from '../../../common/editor.js';
 import {
 	TITLE_BAR_ACTIVE_BACKGROUND,
 	TITLE_BAR_ACTIVE_FOREGROUND,
 	TITLE_BAR_BORDER,
 	WORKBENCH_BACKGROUND
 } from '../../../common/theme.js';
-import { isMacintosh, isWindows, isLinux, isWeb, isNative, platformLocale } from '@sidex/base/common/platform.js';
-import { Color } from '@sidex/base/common/color.js';
-import {
-	EventType,
-	EventHelper,
-	Dimension,
-	append,
-	$,
-	addDisposableListener,
-	prepend,
-	reset,
-	getWindow,
-	getWindowId,
-	isAncestor,
-	getActiveDocument,
-	isHTMLElement
-} from '@sidex/base/browser/dom.js';
-import { CustomMenubarControl } from './menubarControl.js';
-import { IInstantiationService, ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
-import { Emitter, Event } from '@sidex/base/common/event.js';
-import { IStorageService, StorageScope } from '@sidex/platform/storage/common/storage.js';
+import { ISCMViewService } from '../../../contrib/scm/common/scm.js';
 import { IAccountService } from '../../../contrib/sidexChat/browser/account/accountService.js';
-import { IUpdateService } from '@sidex/platform/update/common/update.js';
-import { URI } from '@sidex/base/common/uri.js';
-import {
-	Parts,
-	IWorkbenchLayoutService,
-	ActivityBarPosition,
-	LayoutSettings,
-	EditorActionsLocation,
-	EditorTabsMode
-} from '../../../services/layout/browser/layoutService.js';
-import {
-	createActionViewItem,
-	fillInActionBarActions
-} from '@sidex/platform/actions/browser/menuEntryActionViewItem.js';
-import { Action2, IMenu, IMenuService, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { IContextKey, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
+import { IEditorGroupsContainer, IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
+import { IBrowserWorkbenchEnvironmentService } from '../../../services/environment/browser/environmentService.js';
 import { IHostService } from '../../../services/host/browser/host.js';
-import { WindowTitle } from './windowTitle.js';
-import { CommandCenterControl } from './commandCenterControl.js';
-import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
-import { HiddenItemStrategy, MenuWorkbenchToolBar, WorkbenchToolBar } from '@sidex/platform/actions/browser/toolbar.js';
-import { ACCOUNTS_ACTIVITY_ID, GLOBAL_ACTIVITY_ID } from '../../../common/activity.js';
+import {
+	ActivityBarPosition,
+	EditorActionsLocation,
+	EditorTabsMode,
+	IWorkbenchLayoutService,
+	LayoutSettings,
+	Parts
+} from '../../../services/layout/browser/layoutService.js';
+import { ITitleService } from '../../../services/title/browser/titleService.js';
+import { MultiWindowParts, Part } from '../../part.js';
+import { EDITOR_CORE_NAVIGATION_COMMANDS } from '../editor/editorCommands.js';
+import { EditorPane } from '../editor/editorPane.js';
+import { EditorCommandsContextActionRunner } from '../editor/editorTabsControl.js';
 import {
 	AccountsActivityActionViewItem,
 	isAccountsActionVisible,
 	SimpleAccountActivityActionViewItem,
 	SimpleGlobalActivityActionViewItem
 } from '../globalCompositeBar.js';
-import { HoverPosition } from '@sidex/base/browser/ui/hover/hoverWidget.js';
-import { IEditorGroupsContainer, IEditorGroupsService } from '../../../services/editor/common/editorGroupsService.js';
-import { ActionRunner, IAction, Separator, toAction } from '@sidex/base/common/actions.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
-import { ActionsOrientation, IActionViewItem, prepareActions } from '@sidex/base/browser/ui/actionbar/actionbar.js';
-import { EDITOR_CORE_NAVIGATION_COMMANDS } from '../editor/editorCommands.js';
-import { AnchorAlignment } from '@sidex/base/browser/ui/contextview/contextview.js';
-import { EditorPane } from '../editor/editorPane.js';
-import { IKeybindingService } from '@sidex/platform/keybinding/common/keybinding.js';
-import { ResolvedKeybinding } from '@sidex/base/common/keybindings.js';
-import { EditorCommandsContextActionRunner } from '../editor/editorTabsControl.js';
-import {
-	EditorResourceAccessor,
-	SideBySideEditor,
-	IEditorCommandsContext,
-	IEditorPartOptionsChangeEvent,
-	IToolbarActions
-} from '../../../common/editor.js';
-import { CodeWindow, mainWindow } from '@sidex/base/browser/window.js';
+import { CommandCenterControl } from './commandCenterControl.js';
+import { CustomMenubarControl } from './menubarControl.js';
 import { ACCOUNTS_ACTIVITY_TILE_ACTION, GLOBAL_ACTIVITY_TITLE_ACTION } from './titlebarActions.js';
-import { IView } from '@sidex/base/browser/ui/grid/grid.js';
-import { createInstantHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegateFactory.js';
-import { IBaseActionViewItemOptions } from '@sidex/base/browser/ui/actionbar/actionViewItems.js';
-import { IHoverDelegate } from '@sidex/base/browser/ui/hover/hoverDelegate.js';
-import { CommandsRegistry, ICommandService } from '@sidex/platform/commands/common/commands.js';
-import { safeIntl } from '@sidex/base/common/date.js';
-import { IsCompactTitleBarContext, TitleBarVisibleContext } from '../../../common/contextkeys.js';
-import { ServiceCollection } from '@sidex/platform/instantiation/common/serviceCollection.js';
-import { ISCMViewService } from '../../../contrib/scm/common/scm.js';
-import { autorun, derived } from '@sidex/base/common/observable.js';
-import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
-import { ILabelService } from '@sidex/platform/label/common/label.js';
+import { WindowTitle } from './windowTitle.js';
 
 export interface ITitleVariable {
 	readonly name: string;
@@ -894,7 +894,7 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 							id: 'sidex.manage.docs',
 							label: 'Docs',
 							run: () =>
-								this.commandService.executeCommand('vscode.open', URI.parse('https://github.com/Sidenai/sidex#readme'))
+								this.commandService.executeCommand('vscode.open', URI.parse('https://github.com/arogl/sidex#readme'))
 						})
 					);
 					actions.push(
