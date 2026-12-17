@@ -3,19 +3,19 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { localize, localize2 } from '@sidex/base/nls.js';
-import product from '@sidex/platform/product/common/product.js';
-import { isMacintosh, isLinux, language, isWeb } from '@sidex/base/common/platform.js';
-import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
-import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
+import { KeyChord, KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
+import { isLinux, isMacintosh, isWeb, language } from '@sidex/base/common/platform.js';
 import { URI } from '@sidex/base/common/uri.js';
-import { MenuId, Action2, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { KeyChord, KeyMod, KeyCode } from '@sidex/base/common/keyCodes.js';
-import { IProductService } from '@sidex/platform/product/common/productService.js';
+import { localize, localize2 } from '@sidex/base/nls.js';
+import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
+import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { ICommandService } from '@sidex/platform/commands/common/commands.js';
 import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
 import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
-import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
-import { ICommandService } from '@sidex/platform/commands/common/commands.js';
+import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
+import product from '@sidex/platform/product/common/product.js';
+import { IProductService } from '@sidex/platform/product/common/productService.js';
+import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
 
 class KeybindingsReferenceAction extends Action2 {
 	static readonly ID = 'workbench.action.keybindingsReference';
@@ -244,6 +244,39 @@ class OpenRequestFeatureUrlAction extends Action2 {
 	}
 }
 
+class OpenReportIssueUrlAction extends Action2 {
+	// Not `workbench.action.openIssueReporter`: that id belongs to the VS Code issue reporter, which SideX has not ported
+	// (see the issue-reporter row in PARITY.yaml). This opens the product's issue tracker in the browser instead.
+	static readonly ID = 'workbench.action.openReportIssueUrl';
+	static readonly AVAILABLE = !!product.reportIssueUrl;
+
+	constructor() {
+		super({
+			id: OpenReportIssueUrlAction.ID,
+			title: {
+				...localize2('openReportIssueUrl', 'Report Issue'),
+				mnemonicTitle: localize({ key: 'miReportIssue', comment: ['&& denotes a mnemonic'] }, 'Report &&Issue')
+			},
+			category: Categories.Help,
+			f1: true,
+			menu: {
+				id: MenuId.MenubarHelpMenu,
+				group: '3_feedback',
+				order: 1
+			}
+		});
+	}
+
+	run(accessor: ServicesAccessor): void {
+		const productService = accessor.get(IProductService);
+		const openerService = accessor.get(IOpenerService);
+
+		if (productService.reportIssueUrl) {
+			openerService.open(URI.parse(productService.reportIssueUrl));
+		}
+	}
+}
+
 class OpenLicenseUrlAction extends Action2 {
 	static readonly ID = 'workbench.action.openLicenseUrl';
 	static readonly AVAILABLE = !!(isWeb ? product.serverLicense : product.licenseUrl);
@@ -365,6 +398,10 @@ if (OpenYouTubeUrlAction.AVAILABLE) {
 
 if (OpenRequestFeatureUrlAction.AVAILABLE) {
 	registerAction2(OpenRequestFeatureUrlAction);
+}
+
+if (OpenReportIssueUrlAction.AVAILABLE) {
+	registerAction2(OpenReportIssueUrlAction);
 }
 
 if (OpenLicenseUrlAction.AVAILABLE) {
