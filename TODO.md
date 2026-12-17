@@ -14,7 +14,7 @@ Legend:
 
 ## Documentation
 
-- [ ] Remove the links to `Sidenai/sidex` and the Discord server from the Markdown files, keeping only what attributes the original project. Seen in `README.md` and `CONTRIBUTING.md` (clone commands, issue links, Discord invite and the README's note about it). `CLAUDE.md` names upstream in its working rules and has no link to follow
+- [x] Remove the links to `Sidenai/sidex` and the Discord server from the Markdown files, keeping only what attributes the original project. Seen in `README.md` and `CONTRIBUTING.md` (clone commands, issue links, Discord invite and the README's note about it). `CLAUDE.md` names upstream in its working rules and has no link to follow
 
 ## Copilot participant
 
@@ -124,7 +124,7 @@ Legend:
 - [x] Marketplace installs fetched the wrong platform build on Windows (the Rust rewrite could not read the Worker's URL-safe base64, so Python got a macOS `pet`); reinstall affected extensions after updating
 - [x] Local History commands and timeline source (`contrib/localHistory`) ported from VS Code 1.144: Local History: Find Entry to Restore / Compare with File / Compare with Previous / Delete / Restore
 
-- [ ] Pylance (`ms-python.vscode-pylance`) installs and activates but never starts its language server: the Python channel ends at "Starting Pylance language server." and the Python Language Server channel stays empty, with no process, RPC or watcher stall in the traces. Probably Pylance's license check for non-Microsoft builds; use basedpyright (`detachhead.basedpyright`) with Pylance disabled
+- Not supported: Pylance (`ms-python.vscode-pylance`) is licensed by Microsoft for its own products. It installs and activates but never starts its language server: the Python channel ends at "Starting Pylance language server." and the Python Language Server channel stays empty, with no process, RPC or watcher stall in the traces. Probably Pylance's license check for non-Microsoft builds; use basedpyright (`detachhead.basedpyright`) with Pylance disabled
 - [ ] Untested baseline items: Git pull and push, a `tasks.json` task, rebinding a keyboard shortcut
 - [x] Call Hierarchy and Type Hierarchy (peek views, commands, provider registry) ported from VS Code 1.144; they need a language server that supports them (TypeScript does)
 

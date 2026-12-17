@@ -11,6 +11,7 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 |---|---|---|
 | Call Hierarchy | Call Hierarchy peek view, commands and the provider registry are ported from VS Code 1.144 |  |
 | Comments | Comments are ported from VS Code 1.144 (comment service, editor threads, Comments panel, notebook cell comments); the editor dictation hook is left out |  |
+| Custom Editors | contrib/customEditor ported from 1.144 and imported; the Hex Editor extension (ms-vscode.hexeditor) opens, edits and saves a file in a custom editor |  |
 | Debugging (DAP) | DAP adapters via crates/dap |  |
 | Editor | Monaco editor core (packages/editor, contrib/codeEditor) |  |
 | Extensions | Real Node ext host + WASM runtime |  |
@@ -33,7 +34,6 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 | Area | Notes | Evidence |
 |---|---|---|
 | AI / Chat / Copilot | Copilot Chat runs through the real extension host (chat participants, language models, tools) and is driven from SideX's own chat view, contrib/sidexChat, since VS Code's contrib/chat UI is not wired. Agent edits, run_in_terminal, MCP stdio, todo list and thinking work; gaps are tracked in TODO.md |  |
-| Custom Editors | contrib/customEditor ported from 1.144 and imported; not yet runtime-tested |  |
 | Interactive Window | contrib/interactive and contrib/replNotebook ported from 1.144 and imported (Jupyter's Create Interactive Window command); inline chat is a stand-in, so accepting an inline chat session on execute does nothing; not yet runtime-tested |  |
 | Notebooks | Notebook editor, view model, services and commands are ported from VS Code 1.144; the main-thread side of the notebook extension API (documents, editors, kernels, renderers, save participant) is registered and the built-in ipynb extension supplies the serializer, so .ipynb files open as notebooks (confirmed on Windows). No kernel runs, so cells cannot be executed. Notebook multi-file diff is ported; inline chat and REPL are left out | `packages/workbench/src/contrib/notebook/browser/notebook.contribution.ts`, `packages/workbench/src/api/browser/mainThreadNotebook.ts` |
 | Remote / SSH | SSH/WSL/container connect+exec exist, but NullRemoteAgentService/NullRemoteExtensionsScannerService — no remote ext host | `packages/workbench/src/services/remote/browser/nullRemoteAgentService.ts`, `packages/workbench/src/services/remote/browser/nullRemoteExtensionsScannerService.ts` |

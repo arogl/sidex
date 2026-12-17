@@ -163,8 +163,8 @@ entries:
       contrib: contrib/multiDiffEditor
   - id: custom-editors
     area: Custom Editors
-    status: partial
-    summary: contrib/customEditor ported from 1.144 and imported; not yet runtime-tested
+    status: done
+    summary: contrib/customEditor ported from 1.144 and imported; the Hex Editor extension (ms-vscode.hexeditor) opens, edits and saves a file in a custom editor
     signals:
       contrib: contrib/customEditor
   - id: interactive
