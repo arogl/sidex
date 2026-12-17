@@ -8,9 +8,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/sidenai/sidex.git"
+    "url": "https://github.com/arogl/sidex.git"
   },
-  "homepage": "https://github.com/sidenai/sidex#readme",
+  "homepage": "https://github.com/arogl/sidex#readme",
   "type": "module",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {

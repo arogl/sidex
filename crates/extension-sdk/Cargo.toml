@@ -5,7 +5,7 @@ edition = "2021"
 description = "SDK for building native SideX extensions in Rust (WASM Component Model)"
 keywords = ["extensions", "wasm", "component-model", "sdk", "sidex"]
 license = "MIT"
-repository = "https://github.com/sidenai/sidex"
+repository = "https://github.com/arogl/sidex"
 
 [dependencies]
 wit-bindgen = "0.63"

@@ -84,10 +84,10 @@ else {
 			applicationName: 'sidex',
 			dataFolderName: '.sidex',
 			urlProtocol: 'sidex',
-			reportIssueUrl: 'https://github.com/Sidenai/sidex/issues/new',
+			reportIssueUrl: 'https://github.com/arogl/sidex/issues/new',
 			licenseName: 'MIT',
-			licenseUrl: 'https://github.com/Sidenai/sidex/blob/main/LICENSE',
-			serverLicenseUrl: 'https://github.com/Sidenai/sidex/blob/main/LICENSE',
+			licenseUrl: 'https://github.com/arogl/sidex/blob/main/LICENSE',
+			serverLicenseUrl: 'https://github.com/arogl/sidex/blob/main/LICENSE',
 			extensionsGallery: {
 				serviceUrl: 'https://open-vsx.org/vscode/gallery',
 				itemUrl: 'https://open-vsx.org/vscode/item',
