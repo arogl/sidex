@@ -3,19 +3,19 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { localize, localize2 } from '@sidex/base/nls.js';
-import product from '@sidex/platform/product/common/product.js';
-import { isMacintosh, isLinux, language, isWeb } from '@sidex/base/common/platform.js';
-import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
-import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
+import { KeyChord, KeyCode, KeyMod } from '@sidex/base/common/keyCodes.js';
+import { isLinux, isMacintosh, isWeb, language } from '@sidex/base/common/platform.js';
 import { URI } from '@sidex/base/common/uri.js';
-import { MenuId, Action2, registerAction2 } from '@sidex/platform/actions/common/actions.js';
-import { KeyChord, KeyMod, KeyCode } from '@sidex/base/common/keyCodes.js';
-import { IProductService } from '@sidex/platform/product/common/productService.js';
+import { localize, localize2 } from '@sidex/base/nls.js';
+import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
+import { Action2, MenuId, registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { ICommandService } from '@sidex/platform/commands/common/commands.js';
 import { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
 import { KeybindingWeight } from '@sidex/platform/keybinding/common/keybindingsRegistry.js';
-import { Categories } from '@sidex/platform/action/common/actionCommonCategories.js';
-import { ICommandService } from '@sidex/platform/commands/common/commands.js';
+import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
+import product from '@sidex/platform/product/common/product.js';
+import { IProductService } from '@sidex/platform/product/common/productService.js';
+import { ITelemetryService } from '@sidex/platform/telemetry/common/telemetry.js';
 
 class KeybindingsReferenceAction extends Action2 {
 	static readonly ID = 'workbench.action.keybindingsReference';
@@ -246,7 +246,9 @@ class OpenRequestFeatureUrlAction extends Action2 {
 
 class OpenLicenseUrlAction extends Action2 {
 	static readonly ID = 'workbench.action.openLicenseUrl';
-	static readonly AVAILABLE = !!(isWeb ? product.serverLicense : product.licenseUrl);
+	// SideX runs in a webview, so `isWeb` is true even though this is a desktop app. Use `licenseUrl`, not the web-server
+	// `serverLicense` field, which SideX does not set and which hid this menu item.
+	static readonly AVAILABLE = !!product.licenseUrl;
 
 	constructor() {
 		super({
@@ -268,7 +270,7 @@ class OpenLicenseUrlAction extends Action2 {
 	run(accessor: ServicesAccessor): void {
 		const productService = accessor.get(IProductService);
 		const openerService = accessor.get(IOpenerService);
-		const url = isWeb ? productService.serverLicenseUrl : productService.licenseUrl;
+		const url = productService.licenseUrl;
 
 		if (url) {
 			if (language) {
