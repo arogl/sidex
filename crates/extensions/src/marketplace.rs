@@ -38,7 +38,7 @@ fn build_http_client() -> reqwest::Client {
         .user_agent(concat!(
             "SideX/",
             env!("CARGO_PKG_VERSION"),
-            " (+https://github.com/sidenai/sidex)"
+            " (+https://github.com/arogl/sidex)"
         ))
         .tcp_keepalive(Some(std::time::Duration::from_mins(1)))
         .http2_keep_alive_interval(Some(std::time::Duration::from_secs(30)))
