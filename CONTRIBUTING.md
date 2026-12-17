@@ -5,7 +5,7 @@ Thanks for your interest. SideX was released early specifically so the community
 ## Quick Start
 
 ```bash
-git clone https://github.com/Sidenai/sidex.git
+git clone https://github.com/arogl/sidex.git
 cd sidex
 bun install
 bun run tauri dev
@@ -29,7 +29,7 @@ PRs get reviewed as fast as we can. If your change gets merged, you'll be added 
 
 ## What to Work On
 
-Check [Issues](https://github.com/Sidenai/sidex/issues) for open tasks. If you don't see an issue for what you want to fix, just open a PR — we're not strict about process.
+Check [Issues](https://github.com/arogl/sidex/issues) for open tasks. If you don't see an issue for what you want to fix, just open a PR — we're not strict about process.
 
 ## Code Guidelines
 
@@ -98,9 +98,7 @@ boundary, run `bun run tauri dev` and confirm the "Done" capabilities end-to-end
 
 ## Questions?
 
-Join the Discord if you need help getting set up or want to coordinate: [discord.gg/8CUCnEAC4J](https://discord.gg/8CUCnEAC4J)
-
-You can also reach out at <kendall@siden.ai> or [@ImRazshy](https://x.com/ImRazshy) on X.
+If you need help getting set up or want to coordinate, open an issue on [arogl/sidex](https://github.com/arogl/sidex/issues).
 
 ## License
 

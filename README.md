@@ -32,11 +32,9 @@ SideX is a port of Visual Studio Code that replaces Electron with [Tauri](https:
 
 ## About this fork
 
-This repository is a fork of [Sidenai/sidex](https://github.com/Sidenai/sidex), the original SideX project. It is maintained by [@arogl](https://github.com/arogl) and keeps the original MIT license and credit.
+This repository is a fork of Sidenai/sidex, the original SideX project. It is maintained by [@arogl](https://github.com/arogl) and keeps the original MIT license and credit.
 
 The aim is to gather good work from several SideX forks and the original project in one place that is tested and kept stable. Changes arrive one at a time, each as its own pull request with tests, and the original author stays credited on every commit that is brought in.
-
-The Discord server and contact details further down belong to the original project.
 
 ---
 
@@ -73,8 +71,8 @@ RAM savings are most tested on macOS, WKWebView is shared with Safari. On Window
 
 Work on this fork follows three tracks.
 
-1. **Fix reported issues.** Go through the issues reported on the [original project](https://github.com/Sidenai/sidex/issues), reproduce each one here, and fix the ones that still happen. Each fix gets a test where one is practical.
-2. **Review the original project's pull requests.** Read its [open pull requests](https://github.com/Sidenai/sidex/pulls), bring in the ones that are sound, and keep the author's commits so credit carries over. Where a pull request needs changes, make them here.
+1. **Fix reported issues.** Go through the issues reported on the original project, reproduce each one here, and fix the ones that still happen. Each fix gets a test where one is practical.
+2. **Review the original project's pull requests.** Read its open pull requests, bring in the ones that are sound, and keep the author's commits so credit carries over. Where a pull request needs changes, make them here.
 3. **Merge in other forks.** Compare other SideX forks, pick the changes that fit, and bring them in the same way. Overlapping changes are resolved before they land, not after.
 
 Alongside these, the fork keeps tightening its own foundations, such as CI checks, tests, and security fixes for the remote and extension code.
@@ -140,7 +138,7 @@ The app looks for a binary at that path automatically when running from a source
 ### Run in Development or Build from source
 
 ```bash
-git clone https://github.com/Sidenai/sidex.git
+git clone https://github.com/arogl/sidex.git
 cd sidex
 # 1. JS dependencies
 bun install --frozen-lockfile
@@ -237,7 +235,7 @@ This was released early to get outside contributors involved.
 ### How to Contribute
 
 1. Fork the repo and create a branch
-2. Pick something. Check the [Roadmap](#roadmap), the [original project's issues](https://github.com/Sidenai/sidex/issues), or this repository's issues
+2. Pick something. Check the [Roadmap](#roadmap) or this repository's issues
 3. Submit a PR — contributors get credited
 
 ### Dev Notes
