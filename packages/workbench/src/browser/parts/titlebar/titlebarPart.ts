@@ -897,13 +897,6 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 								this.commandService.executeCommand('vscode.open', URI.parse('https://github.com/arogl/sidex#readme'))
 						})
 					);
-					actions.push(
-						toAction({
-							id: 'sidex.manage.community',
-							label: 'Join the Community',
-							run: () => this.commandService.executeCommand('vscode.open', URI.parse('https://discord.gg/8CUCnEAC4J'))
-						})
-					);
 
 					this.contextMenuService.showContextMenu({
 						getAnchor: () => profileButton,

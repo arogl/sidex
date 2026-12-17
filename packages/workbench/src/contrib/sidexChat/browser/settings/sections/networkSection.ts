@@ -26,7 +26,7 @@ interface ProviderStatusInfo {
  *     `src-tauri/tauri.conf.json`)
  * Keep these in sync with those files if either endpoint moves.
  */
-const FIXED_DOMAINS = ['open-vsx.org', 'cdn.siden.ai'];
+const FIXED_DOMAINS = ['open-vsx.org'];
 
 function isLoopbackHost(host: string): boolean {
 	return host === 'localhost' || host === '127.0.0.1' || host === '::1';
