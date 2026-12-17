@@ -201,7 +201,11 @@ export class PluginsSection implements SettingsSection {
 					const cmd = enabled ? 'mcp_connect' : 'mcp_disconnect';
 					this._errors.delete(server.name);
 					this._invoke(cmd, { serverName: server.name })
-						.catch(error => this._errors.set(server.name, errorMessage(error)))
+						.then(() => console.info(`[sidex-mcp] Plugins toggle: ${cmd} '${server.name}' done`))
+						.catch(error => {
+							console.warn(`[sidex-mcp] Plugins toggle: ${cmd} '${server.name}' failed: ${errorMessage(error)}`);
+							this._errors.set(server.name, errorMessage(error));
+						})
 						.finally(() => this._refreshServers());
 				}
 			});

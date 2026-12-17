@@ -35,6 +35,7 @@ import {
 	IMcpServer,
 	IMcpToolInfo,
 	IMcpToolResult,
+	isRemoteServer,
 	mcpInputSchema,
 	mcpResultParts,
 	mcpToolId,
@@ -156,6 +157,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		});
 		const live = new Set(servers.filter((_, i) => connected[i]).map(s => s.name));
 		let count = 0;
+		const perServer = new Map<string, number>();
 		for (const tool of tools) {
 			if (!live.has(tool.server)) {
 				continue;
@@ -163,8 +165,17 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			const id = mcpToolId(tool.server, tool.name, taken);
 			taken.add(id);
 			this._registrations.add(this._registerTool(id, tool));
+			perServer.set(tool.server, (perServer.get(tool.server) ?? 0) + 1);
 			count++;
 		}
+		// One line per server, so a missing tool list can be traced to the server that did not connect.
+		servers.forEach((server, i) => {
+			const transport = isRemoteServer(server) ? server.type : 'stdio';
+			console.info(
+				`${LOG}   ${server.name} (${transport}): ` +
+					(connected[i] ? `connected, ${perServer.get(server.name) ?? 0} tool(s) registered` : 'not connected')
+			);
+		});
 		console.info(
 			`${LOG} ${servers.length} server(s) configured, ${live.size} connected, ${count} tool(s) registered` +
 				(reloading ? ' (reloaded)' : '')
