@@ -19,7 +19,7 @@
 <br>
 
 <p align="center">
-  <a href="#about-this-fork">About This Fork</a> · <a href="#why">Why</a> · <a href="#whats-working">What's Working</a> · <a href="#roadmap">Roadmap</a> · <a href="#ai-agent">AI Agent</a> · <a href="#getting-started">Getting Started</a> · <a href="#how-its-built">How It's Built</a> · <a href="#contributing">Contributing</a> · <a href="https://discord.gg/8CUCnEAC4J">Discord</a>
+  <a href="#about-this-fork">About This Fork</a> · <a href="#why">Why</a> · <a href="#whats-working">What's Working</a> · <a href="#roadmap">Roadmap</a> · <a href="#ai-agent">AI Agent</a> · <a href="#getting-started">Getting Started</a> · <a href="#how-its-built">How It's Built</a> · <a href="#contributing">Contributing</a>
 </p>
 
 ---
