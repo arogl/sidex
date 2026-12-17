@@ -7,8 +7,8 @@ import { isWeb, isWindows } from '@sidex/base/common/platform.js';
 import { PolicyCategory } from '@sidex/base/common/policy.js';
 import { localize } from '@sidex/base/nls.js';
 import {
-	ConfigurationScope,
 	Extensions as ConfigurationExtensions,
+	ConfigurationScope,
 	IConfigurationRegistry
 } from '../../configuration/common/configurationRegistry.js';
 import { Registry } from '../../registry/common/platform.js';
@@ -25,10 +25,7 @@ configurationRegistry.registerConfiguration({
 			enum: ['none', 'manual', 'start', 'default'],
 			default: 'default',
 			scope: ConfigurationScope.APPLICATION,
-			description: localize(
-				'updateMode',
-				'Configure whether you receive automatic updates. The updates are fetched from a Microsoft online service.'
-			),
+			description: localize('updateMode', 'Configure whether you receive automatic updates.'),
 			tags: ['usesOnlineServices'],
 			enumDescriptions: [
 				localize('none', 'Disable updates.'),
@@ -49,10 +46,7 @@ configurationRegistry.registerConfiguration({
 				localization: {
 					description: {
 						key: 'updateMode',
-						value: localize(
-							'updateMode',
-							'Configure whether you receive automatic updates. The updates are fetched from a Microsoft online service.'
-						)
+						value: localize('updateMode', 'Configure whether you receive automatic updates.')
 					},
 					enumDescriptions: [
 						{
@@ -85,10 +79,7 @@ configurationRegistry.registerConfiguration({
 			type: 'string',
 			default: 'default',
 			scope: ConfigurationScope.APPLICATION,
-			description: localize(
-				'updateMode',
-				'Configure whether you receive automatic updates. The updates are fetched from a Microsoft online service.'
-			),
+			description: localize('updateMode', 'Configure whether you receive automatic updates.'),
 			deprecationMessage: localize('deprecated', "This setting is deprecated, please use '{0}' instead.", 'update.mode')
 		},
 		'update.enableWindowsBackgroundUpdates': {
@@ -106,10 +97,7 @@ configurationRegistry.registerConfiguration({
 			type: 'boolean',
 			default: true,
 			scope: ConfigurationScope.APPLICATION,
-			description: localize(
-				'showReleaseNotes',
-				'Show Release Notes after an update. The Release Notes are fetched from a Microsoft online service.'
-			),
+			description: localize('showReleaseNotes', 'Show Release Notes after an update.'),
 			tags: ['usesOnlineServices']
 		}
 	}
