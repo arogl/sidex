@@ -138,11 +138,10 @@ registry.registerConfiguration({
 			type: 'boolean',
 			description: nls.localize(
 				'enableNaturalLanguageSettingsSearch',
-				'Controls whether to enable the natural language search mode for settings.'
+				'Controls whether to enable the natural language search mode for settings. Results are ranked on your computer, and nothing is sent to an online service.'
 			),
 			default: true,
-			scope: ConfigurationScope.WINDOW,
-			tags: ['usesOnlineServices']
+			scope: ConfigurationScope.WINDOW
 		},
 		'workbench.settings.settingsSearchTocBehavior': {
 			type: 'string',
