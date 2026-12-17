@@ -279,7 +279,9 @@ class OpenReportIssueUrlAction extends Action2 {
 
 class OpenLicenseUrlAction extends Action2 {
 	static readonly ID = 'workbench.action.openLicenseUrl';
-	static readonly AVAILABLE = !!(isWeb ? product.serverLicense : product.licenseUrl);
+	// SideX runs in a webview, so `isWeb` is true even though this is a desktop app. Use `licenseUrl`, not the web-server
+	// `serverLicense` field, which SideX does not set and which hid this menu item.
+	static readonly AVAILABLE = !!product.licenseUrl;
 
 	constructor() {
 		super({
@@ -301,7 +303,7 @@ class OpenLicenseUrlAction extends Action2 {
 	run(accessor: ServicesAccessor): void {
 		const productService = accessor.get(IProductService);
 		const openerService = accessor.get(IOpenerService);
-		const url = isWeb ? productService.serverLicenseUrl : productService.licenseUrl;
+		const url = productService.licenseUrl;
 
 		if (url) {
 			if (language) {
