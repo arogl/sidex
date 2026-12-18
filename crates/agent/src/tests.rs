@@ -133,19 +133,12 @@ mod tests {
         );
     }
 
-    /// Whether the shell tool will pick PowerShell 7 here: it looks for `pwsh.exe` in the PATH.
-    #[cfg(windows)]
-    fn has_pwsh() -> bool {
-        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-            .any(|dir| dir.join("pwsh.exe").is_file())
-    }
-
     #[test]
     fn test_shell_reports_exit_code() {
         let dir = tempfile::tempdir().unwrap();
         // `;` separates commands in sh and PowerShell, `&` in cmd; which one runs depends on what is installed.
         #[cfg(windows)]
-        let cmd = if has_pwsh() {
+        let cmd = if crate::tools::shell::runs_in_powershell() {
             r#"{"command":"echo out; exit 3"}"#
         } else {
             r#"{"command":"echo out & exit 3"}"#
