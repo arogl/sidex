@@ -52,6 +52,7 @@ import * as files from '@sidex/platform/files/common/files.js';
 import { ResourceLabelFormatter } from '@sidex/platform/label/common/label.js';
 import { ILoggerOptions, ILoggerResource, LogLevel } from '@sidex/platform/log/common/log.js';
 import { IMarkerData } from '@sidex/platform/markers/common/markers.js';
+import { McpServerPolicyValues } from '@sidex/platform/mcp/common/allowedMcpServers.js';
 import { NotificationTelemetryId } from '@sidex/platform/notification/common/notificationTelemetry.js';
 import { IProgressOptions, IProgressStep } from '@sidex/platform/progress/common/progress.js';
 import * as quickInput from '@sidex/platform/quickinput/common/quickInput.js';
@@ -151,6 +152,13 @@ import {
 	IDebugVisualizationTreeItem,
 	MainThreadDebugVisualization
 } from '../../contrib/debug/common/debug.js';
+import {
+	McpCollectionDefinition,
+	McpConnectionState,
+	McpServerDefinition,
+	McpServerEnvironmentVariableExpansion,
+	McpServerLaunch
+} from '../../contrib/mcp/common/mcpTypes.js';
 import * as notebookCommon from '../../contrib/notebook/common/notebookCommon.js';
 import { CellExecutionUpdateType } from '../../contrib/notebook/common/notebookExecutionService.js';
 import {
@@ -4651,6 +4659,99 @@ export interface IChatUsageDto {
 	promptTokenDetails?: readonly { category: string; label: string; percentageOfPrompt: number }[];
 }
 
+export interface IStartMcpOptions {
+	launch: McpServerLaunch.Serialized;
+	defaultCwd?: UriComponents;
+	errorOnUserInteraction?: boolean;
+}
+
+export interface ExtHostMcpShape {
+	$substituteVariables(
+		workspaceFolder: UriComponents | undefined,
+		value: McpServerLaunch.Serialized
+	): Promise<McpServerLaunch.Serialized>;
+	$expandEnvironmentVariables(
+		launch: McpServerLaunch.Serialized,
+		expansion: McpServerEnvironmentVariableExpansion
+	): Promise<McpServerLaunch.Serialized>;
+	/** Expands matcher strings on the executing host; the client must still enforce allow/deny rules using the returned values. */
+	$resolveMcpPolicyVariables(values: readonly string[]): Promise<McpServerPolicyValues>;
+	$resolveMcpLaunch(collectionId: string, label: string): Promise<McpServerLaunch.Serialized | undefined>;
+	$startMcp(id: number, opts: IStartMcpOptions): void;
+	$stopMcp(id: number): void;
+	$sendMessage(id: number, message: string): void;
+	$waitForInitialCollectionProviders(): Promise<void>;
+	$onDidChangeMcpServerDefinitions(servers: McpServerDefinition.Serialized[]): void;
+	$onDidChangeGatewayServers(gatewayId: string, servers: { label: string; address: UriComponents }[]): void;
+}
+
+export interface IMcpAuthenticationDetails {
+	authorizationServer: UriComponents;
+	authorizationServerMetadata: IAuthorizationServerMetadata;
+	resourceMetadata: IAuthorizationProtectedResourceMetadata | undefined;
+	scopes: string[] | undefined;
+	clientId?: string;
+	/**
+	 * When true, the MCP server has opted into enterprise-managed authentication
+	 * (OAuth Identity Assertion Authorization Grant). The main thread is expected
+	 * to route token acquisition through the XAA authentication provider for the
+	 * configured issuer rather than the per-resource dynamic auth provider.
+	 */
+	enterpriseManaged?: boolean;
+}
+
+export interface IMcpAuthenticationOptions {
+	errorOnUserInteraction?: boolean;
+	forceNewRegistration?: boolean;
+	clientId?: string;
+}
+
+export const enum IAuthResourceMetadataSource {
+	Header = 'header',
+	WellKnown = 'wellKnown',
+	None = 'none'
+}
+
+export const enum IAuthServerMetadataSource {
+	ResourceMetadata = 'resourceMetadata',
+	WellKnown = 'wellKnown',
+	Default = 'default'
+}
+
+export interface IAuthMetadataSource {
+	resourceMetadataSource: IAuthResourceMetadataSource;
+	serverMetadataSource: IAuthServerMetadataSource;
+}
+
+export interface MainThreadMcpShape {
+	/** Checks an MCP request destination against current policy, returning the denial reason if blocked. */
+	$checkMcpServerAllowed(id: number, url: string): Promise<string | undefined>;
+	$onDidChangeState(id: number, state: McpConnectionState): void;
+	$onDidPublishLog(id: number, level: LogLevel, log: string): void;
+	$onDidReceiveMessage(id: number, message: string): void;
+	$upsertMcpCollection(
+		collection: McpCollectionDefinition.FromExtHost,
+		servers: McpServerDefinition.Serialized[]
+	): void;
+	$deleteMcpCollection(collectionId: string): void;
+	$getTokenFromServerMetadata(
+		id: number,
+		authDetails: IMcpAuthenticationDetails,
+		options?: IMcpAuthenticationOptions
+	): Promise<string | undefined>;
+	$getTokenForProviderId(
+		id: number,
+		providerId: string,
+		scopes: string[],
+		options?: IMcpAuthenticationOptions
+	): Promise<string | undefined>;
+	$logMcpAuthSetup(data: IAuthMetadataSource): void;
+	$startMcpGateway(
+		chatSessionResource?: UriComponents
+	): Promise<{ servers: { label: string; address: UriComponents }[]; gatewayId: string } | undefined>;
+	$disposeMcpGateway(gatewayId: string): void;
+}
+
 export const MainContext = {
 	MainThreadAuthentication: createProxyIdentifier<MainThreadAuthenticationShape>('MainThreadAuthentication'),
 	MainThreadBulkEdits: createProxyIdentifier<MainThreadBulkEditsShape>('MainThreadBulkEdits'),
@@ -4739,7 +4840,7 @@ export const MainContext = {
 	MainThreadChatArtifactIntegrations: createProxyIdentifier<unknown>('MainThreadChatArtifactIntegrations'),
 	MainThreadTesting: createProxyIdentifier<MainThreadTestingShape>('MainThreadTesting'),
 	MainThreadLocalization: createProxyIdentifier<MainThreadLocalizationShape>('MainThreadLocalizationShape'),
-	MainThreadMcp: createProxyIdentifier<unknown>('MainThreadMcp'),
+	MainThreadMcp: createProxyIdentifier<MainThreadMcpShape>('MainThreadMcp'),
 	MainThreadAiRelatedInformation: createProxyIdentifier<unknown>('MainThreadAiRelatedInformation'),
 	MainThreadAiEmbeddingVector: createProxyIdentifier<unknown>('MainThreadAiEmbeddingVector'),
 	MainThreadChatStatus: createProxyIdentifier<MainThreadChatStatusShape>('MainThreadChatStatus'),
@@ -4845,7 +4946,7 @@ export const ExtHostContext = {
 	ExtHostTelemetry: createProxyIdentifier<ExtHostTelemetryShape>('ExtHostTelemetry'),
 	ExtHostMeteredConnection: createProxyIdentifier<ExtHostMeteredConnectionShape>('ExtHostMeteredConnection'),
 	ExtHostLocalization: createProxyIdentifier<ExtHostLocalizationShape>('ExtHostLocalization'),
-	ExtHostMcp: createProxyIdentifier<unknown>('ExtHostMcp'),
+	ExtHostMcp: createProxyIdentifier<ExtHostMcpShape>('ExtHostMcp'),
 	ExtHostDataChannels: createProxyIdentifier<ExtHostDataChannelsShape>('ExtHostDataChannels'),
 	ExtHostChatSessions: createProxyIdentifier<unknown>('ExtHostChatSessions'),
 	ExtHostChatQuota: createProxyIdentifier<unknown>('ExtHostChatQuota'),

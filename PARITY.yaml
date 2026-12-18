@@ -245,7 +245,7 @@ entries:
   - id: mcp
     area: MCP
     status: unwired
-    summary: VS Code 1.144 MCP registry, discovery and views are copied but not imported by any entry file. Stdio servers from mcp.json do work through a SideX-native contribution (contrib/chat/browser/tools/mcpTools.contribution.ts) that registers each server tool with the tools service; http/sse, extension-provided servers, OAuth and an MCP view are not done (see TODO.md)
+    summary: VS Code 1.144 MCP registry, discovery and views are copied but not imported by any entry file. Stdio servers from mcp.json do work through a SideX-native contribution (contrib/chat/browser/tools/mcpTools.contribution.ts) that registers each server tool with the tools service; http/sse servers and servers provided by extensions (after a one-time question) run the same way; OAuth and an MCP view are not done (see TODO.md)
     signals:
       contrib: contrib/mcp
   - id: canvases

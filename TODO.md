@@ -87,7 +87,7 @@ Legend:
 - [x] stdio servers from the user and workspace `mcp.json`, offered as chat tools with approval
 - [x] Desktop MCP client waits long enough for a first `npx` download and for slow tool calls
 - [x] `http` and `sse` servers (`type: "http"` is Streamable HTTP, `type: "sse"` the older HTTP+SSE transport; a server with only a `url` is `http`, and one that rejects the first POST falls back to `sse`; `headers` are sent on every request; credentials go in `headers` since OAuth is not done; `${input:...}` entries are skipped with a message)
-- [ ] MCP servers provided by extensions
+- [~] MCP servers provided by extensions (`vscode.lm.registerMcpServerDefinitionProvider`): asked about once per server, then run by the desktop client like `mcp.json` servers; not yet for servers that sign in with OAuth, set a working directory or read an environment file
 - [ ] `inputs` variables and OAuth in `mcp.json`
 - [x] Server stderr shown (an output button on stdio servers in Settings > Plugins; a server that failed to start keeps what it printed; failed tool calls include it)
 - [x] Paginated `tools/list` (follows `nextCursor`, at most 100 pages)

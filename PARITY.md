@@ -61,6 +61,6 @@ Feature-area parity with stock VS Code. Regenerate with `bun run parity:gen`;
 | External URI Opener | contrib/externalUriOpener defines IExternalUriOpenerService but no implementation is ever registerSingleton'd; not imported by any entry file |  |
 | Git Contrib | VS Code 1.144 contrib/git; copied for the chat port, not imported by any entry file |  |
 | GitHub Link Presentation | VS Code 1.144 GitHub link presentation and hovers; copied for the chat port, not imported by any entry file |  |
-| MCP | VS Code 1.144 MCP registry, discovery and views are copied but not imported by any entry file. Stdio servers from mcp.json do work through a SideX-native contribution (contrib/chat/browser/tools/mcpTools.contribution.ts) that registers each server tool with the tools service; http/sse, extension-provided servers, OAuth and an MCP view are not done (see TODO.md) |  |
+| MCP | VS Code 1.144 MCP registry, discovery and views are copied but not imported by any entry file. Stdio servers from mcp.json do work through a SideX-native contribution (contrib/chat/browser/tools/mcpTools.contribution.ts) that registers each server tool with the tools service; http/sse servers and servers provided by extensions (after a one-time question) run the same way; OAuth and an MCP view are not done (see TODO.md) |  |
 | Onboarding | VS Code 1.144 onboarding scenarios; copied for the chat port, not imported by any entry file |  |
 | Speech | VS Code 1.144 speech service and voice providers; copied for the chat port, not imported by any entry file |  |
