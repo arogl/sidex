@@ -136,10 +136,12 @@ mod tests {
     #[test]
     fn test_shell_reports_exit_code() {
         let dir = tempfile::tempdir().unwrap();
-        let resp = execute(
-            &req("shell", r#"{"command":"echo out; exit 3"}"#),
-            &ctx(dir.path()),
-        );
+        // `;` separates commands in sh but not in cmd, which runs the command on Windows.
+        #[cfg(windows)]
+        let cmd = r#"{"command":"echo out & exit 3"}"#;
+        #[cfg(not(windows))]
+        let cmd = r#"{"command":"echo out; exit 3"}"#;
+        let resp = execute(&req("shell", cmd), &ctx(dir.path()));
         assert!(resp.error.is_empty(), "{}", resp.error);
         assert!(resp.output.contains("out"), "{}", resp.output);
         assert!(resp.output.contains("exit code: 3"), "{}", resp.output);
