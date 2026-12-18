@@ -8,6 +8,7 @@ on:
       - "apps/**"
       - "packages/**"
       - "tsconfig.json"
+      - "tsconfig.ext-host.json"
       - "biome.json"
       - "package.json"
       - "bun.lock"
@@ -61,6 +62,9 @@ jobs:
 
       - name: Type check
         run: bunx tsc --noEmit
+
+      - name: Type check (extension host, Node)
+        run: bunx tsc --noEmit -p tsconfig.ext-host.json
 
   biome:
     name: Biome
