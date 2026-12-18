@@ -46,6 +46,7 @@ import './mainThreadFileSystemEventService.js';
 import './mainThreadLanguageFeatures.js';
 import './mainThreadLanguages.js';
 import './mainThreadLogService.js';
+import './mainThreadMcp.js';
 import './mainThreadMessageService.js';
 import './mainThreadManagedSockets.js';
 import './mainThreadOutputService.js';

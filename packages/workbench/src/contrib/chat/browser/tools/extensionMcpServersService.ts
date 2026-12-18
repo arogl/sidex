@@ -1,0 +1,146 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import { Emitter } from '@sidex/base/common/event.js';
+import { Disposable } from '@sidex/base/common/lifecycle.js';
+import Severity from '@sidex/base/common/severity.js';
+import { localize } from '@sidex/base/nls.js';
+import { IDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
+import { InstantiationType, registerSingleton } from '@sidex/platform/instantiation/common/extensions.js';
+import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
+import {
+	convertLaunch,
+	describeLaunch,
+	type IExtensionMcpServer,
+	planExtensionServers,
+	trustKey
+} from '../../common/tools/extensionMcpServers.js';
+import {
+	IExtensionMcpServersService,
+	type IResolvedExtensionMcpServers
+} from '../../common/tools/extensionMcpServersService.js';
+import { parseStoredNames } from '../../common/tools/mcpTools.js';
+
+/** The servers the user allowed to run, as `trustKey`s. */
+const TRUSTED_KEY = 'sidex.mcp.trustedExtensionServers';
+
+export class ExtensionMcpServersService extends Disposable implements IExtensionMcpServersService {
+	declare readonly _serviceBrand: undefined;
+
+	private readonly _onDidChange = this._register(new Emitter<void>());
+	readonly onDidChange = this._onDidChange.event;
+
+	private readonly _collections = new Map<string, readonly IExtensionMcpServer[]>();
+	/** Servers refused in this session; asking again on every reload would be a nuisance. */
+	private readonly _refused = new Set<string>();
+	private _questions: Promise<unknown> = Promise.resolve();
+
+	constructor(
+		@IDialogService private readonly _dialogService: IDialogService,
+		@IStorageService private readonly _storageService: IStorageService
+	) {
+		super();
+	}
+
+	set(collectionId: string, servers: readonly IExtensionMcpServer[]): void {
+		this._collections.set(collectionId, servers);
+		this._onDidChange.fire();
+	}
+
+	delete(collectionId: string): void {
+		if (this._collections.delete(collectionId)) {
+			this._onDidChange.fire();
+		}
+	}
+
+	async resolve(reservedNames: ReadonlySet<string>): Promise<IResolvedExtensionMcpServers> {
+		// A fixed order keeps the names of clashing servers the same from one load to the next.
+		const entries = [...this._collections.values()]
+			.flat()
+			.sort((a, b) =>
+				trustKey(a.extensionId, a.collectionId, a.label).localeCompare(trustKey(b.extensionId, b.collectionId, b.label))
+			);
+		const { planned, problems } = planExtensionServers(entries, reservedNames);
+		const servers = [];
+		for (const { server, source } of planned) {
+			if (!(await this._isAllowed(source, describeLaunch(server)))) {
+				problems.push(`${source.extensionId}: '${source.label}' was not allowed to run.`);
+				continue;
+			}
+			if (!source.prepare) {
+				servers.push(server);
+				continue;
+			}
+			try {
+				const converted = convertLaunch(server.name, await source.prepare());
+				problems.push(...converted.problems.map(p => `${source.extensionId}: ${p}`));
+				if (converted.server) {
+					servers.push(converted.server);
+				}
+			} catch (e) {
+				problems.push(
+					`${source.extensionId}: could not prepare '${source.label}': ${e instanceof Error ? e.message : String(e)}`
+				);
+			}
+		}
+		return { servers, problems };
+	}
+
+	private _trusted(): Set<string> {
+		return new Set(parseStoredNames(this._storageService.get(TRUSTED_KEY, StorageScope.APPLICATION)));
+	}
+
+	private _isAllowed(source: IExtensionMcpServer, what: string): Promise<boolean> {
+		if (source.trustedByDefault) {
+			return Promise.resolve(true);
+		}
+		const key = trustKey(source.extensionId, source.collectionId, source.label);
+		if (this._trusted().has(key)) {
+			return Promise.resolve(true);
+		}
+		if (this._refused.has(key)) {
+			return Promise.resolve(false);
+		}
+		// One question at a time, and a server already answered while it waited is not asked about again.
+		const answer = this._questions.then(async () => {
+			if (this._trusted().has(key)) {
+				return true;
+			}
+			if (this._refused.has(key)) {
+				return false;
+			}
+			const { confirmed } = await this._dialogService.confirm({
+				type: Severity.Warning,
+				message: localize(
+					'sidex.mcp.extension.allow',
+					"Allow the extension '{0}' to run the MCP server '{1}'?",
+					source.extensionId,
+					source.label
+				),
+				detail: localize(
+					'sidex.mcp.extension.allowDetail',
+					'It would run: {0}\n\nA server can do anything you can do on this computer, so only allow servers from extensions you trust.',
+					what
+				),
+				primaryButton: localize('sidex.mcp.extension.allowButton', 'Allow')
+			});
+			if (confirmed) {
+				this._storageService.store(
+					TRUSTED_KEY,
+					JSON.stringify([...this._trusted(), key]),
+					StorageScope.APPLICATION,
+					StorageTarget.MACHINE
+				);
+			} else {
+				this._refused.add(key);
+			}
+			return confirmed;
+		});
+		this._questions = answer.catch(() => undefined);
+		return answer;
+	}
+}
+
+registerSingleton(IExtensionMcpServersService, ExtensionMcpServersService, InstantiationType.Delayed);

@@ -11,6 +11,8 @@ import { isWindows } from '@sidex/base/common/platform.js';
 import { joinPath } from '@sidex/base/common/resources.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { localize } from '@sidex/base/nls.js';
+import { ContextKeyExpr, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
+import type { IMcpCollectionContribution } from '@sidex/platform/extensions/common/extensions.js';
 import { IFileService } from '@sidex/platform/files/common/files.js';
 import { ILogService } from '@sidex/platform/log/common/log.js';
 import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
@@ -22,6 +24,10 @@ import {
 	registerWorkbenchContribution2,
 	WorkbenchPhase
 } from '../../../../common/contributions.js';
+import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
+import * as extensionsRegistry from '../../../../services/extensions/common/extensionsRegistry.js';
+import { mcpActivationEvent, mcpContributionPoint } from '../../../mcp/common/mcpConfiguration.js';
+import { IExtensionMcpServersService } from '../../common/tools/extensionMcpServersService.js';
 import {
 	ILanguageModelToolsService,
 	IToolData,
@@ -46,10 +52,17 @@ import {
 	workspaceOnlyNames
 } from '../../common/tools/mcpTools.js';
 
+import './extensionMcpServersService.js';
+
 const LOG = '[sidex-mcp]';
 
 /** Names of the servers taken from a workspace's mcp.json, so they can be dropped once it no longer asks for them. */
 const WORKSPACE_SERVERS_KEY = 'sidex.mcp.workspaceServers';
+
+/** Names of the servers extensions provided, removed again once the extension no longer provides them. */
+const EXTENSION_SERVERS_KEY = 'sidex.mcp.extensionServers';
+
+const _mcpExtensionPoint = extensionsRegistry.ExtensionsRegistry.registerExtensionPoint(mcpContributionPoint);
 
 /**
  * Runs the MCP servers listed in the user's and the workspace's `mcp.json` and offers their tools to the chat.
@@ -74,9 +87,23 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		@IWorkspaceContextService private readonly _workspaceContextService: IWorkspaceContextService,
 		@IUserDataProfilesService private readonly _profilesService: IUserDataProfilesService,
 		@IStorageService private readonly _storageService: IStorageService,
-		@ILogService private readonly _logService: ILogService
+		@ILogService private readonly _logService: ILogService,
+		@IExtensionMcpServersService private readonly _extensionServers: IExtensionMcpServersService,
+		@IExtensionService private readonly _extensionService: IExtensionService,
+		@IContextKeyService private readonly _contextKeyService: IContextKeyService
 	) {
 		super();
+		// An extension only registers its MCP servers once it is running, so start the ones that declare a collection.
+		this._register(
+			_mcpExtensionPoint.setHandler((_extensions, { added }) => {
+				for (const { value } of added) {
+					for (const collection of Array.isArray(value) ? value : []) {
+						this._activateCollection(collection);
+					}
+				}
+			})
+		);
+		this._register(this._extensionServers.onDidChange(() => this._reload.schedule()));
 		this._register(
 			this._fileService.onDidFilesChange(e => {
 				if (this._configFiles().some(file => e.affects(file))) {
@@ -86,6 +113,31 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		);
 		this._register(this._workspaceContextService.onDidChangeWorkspaceFolders(() => this._reload.schedule()));
 		void this._load();
+	}
+
+	private _activateCollection(collection: IMcpCollectionContribution): void {
+		if (typeof collection.id !== 'string' || !collection.id) {
+			return;
+		}
+		const activate = () =>
+			this._extensionService.activateByEvent(mcpActivationEvent(collection.id)).catch((e: unknown) => {
+				console.warn(`${LOG} could not start the extension that provides '${collection.id}'`, e);
+			});
+		const when = collection.when ? ContextKeyExpr.deserialize(collection.when) : undefined;
+		if (!when || this._contextKeyService.contextMatchesRules(when)) {
+			void activate();
+			return;
+		}
+		// Not wanted yet: start the extension when its context key holds.
+		const waiting = this._register(new DisposableStore());
+		waiting.add(
+			this._contextKeyService.onDidChangeContext(() => {
+				if (this._contextKeyService.contextMatchesRules(when)) {
+					waiting.dispose();
+					void activate();
+				}
+			})
+		);
 	}
 
 	private _workspaceFolder(): URI | undefined {
@@ -138,7 +190,14 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		const [userFile, ...workspaceFiles] = this._configFiles();
 		const user = await this._readServers(userFile, folderPath);
 		const workspace = (await Promise.all(workspaceFiles.map(f => this._readServers(f, folderPath)))).flat();
-		const servers = mergeServers(user, workspace);
+		const fileServers = mergeServers(user, workspace);
+		// An extension's server never replaces one from a file, and it only runs once the user allowed it.
+		const provided = await this._extensionServers.resolve(new Set(fileServers.map(s => s.name)));
+		for (const problem of provided.problems) {
+			this._logService.warn(`${LOG} ${problem}`);
+			console.warn(`${LOG} ${problem}`);
+		}
+		const servers = [...fileServers, ...provided.servers];
 
 		const reloading = this._loaded;
 		this._loaded = true;
@@ -148,7 +207,12 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		// The desktop store is not read at startup, and saving without reading would drop servers saved earlier.
 		await invoke('mcp_reload_config').catch((e: unknown) => console.warn(`${LOG} could not load saved servers`, e));
 
-		await this._removeStaleWorkspaceServers(servers, workspaceOnlyNames(user, workspace));
+		await this._removeStaleServers(WORKSPACE_SERVERS_KEY, servers, workspaceOnlyNames(user, workspace));
+		await this._removeStaleServers(
+			EXTENSION_SERVERS_KEY,
+			servers,
+			provided.servers.map(s => s.name)
+		);
 
 		const connected = await Promise.all(servers.map(server => this._connect(server)));
 		const tools = await invoke<IMcpToolInfo[]>('mcp_list_tools').catch((e: unknown) => {
@@ -182,11 +246,13 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		);
 	}
 
-	private async _removeStaleWorkspaceServers(
+	/** Removes the servers an earlier run took from `key`'s source that it no longer asks for. */
+	private async _removeStaleServers(
+		key: string,
 		current: readonly IMcpServer[],
-		workspaceNames: readonly string[]
+		ownNames: readonly string[]
 	): Promise<void> {
-		const previous = parseStoredNames(this._storageService.get(WORKSPACE_SERVERS_KEY, StorageScope.APPLICATION));
+		const previous = parseStoredNames(this._storageService.get(key, StorageScope.APPLICATION));
 		const stale = staleWorkspaceServers(previous, current);
 		const failed: string[] = [];
 		for (const name of stale) {
@@ -198,8 +264,8 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			}
 		}
 		this._storageService.store(
-			WORKSPACE_SERVERS_KEY,
-			JSON.stringify([...workspaceNames, ...failed]),
+			key,
+			JSON.stringify([...ownNames, ...failed]),
 			StorageScope.APPLICATION,
 			StorageTarget.MACHINE
 		);
