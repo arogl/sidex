@@ -18,6 +18,10 @@ on:
       - "crates/**/Cargo.toml"
   workflow_dispatch:
 
+# Least privilege by default: a job that needs more declares its own permissions.
+permissions:
+  contents: read
+
 env:
   RUST_BACKTRACE: 1
   CARGO_PROFILE_DEV_DEBUG: 0

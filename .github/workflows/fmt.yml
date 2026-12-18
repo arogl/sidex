@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Least privilege by default: a job that needs more declares its own permissions.
+permissions:
+  contents: read
+
 concurrency:
   group: fmt-${{ github.ref }}
   cancel-in-progress: true
