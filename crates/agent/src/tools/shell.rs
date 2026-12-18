@@ -8,12 +8,54 @@ use std::time::{Duration, Instant};
 
 const MAX_OUTPUT_BYTES: usize = 100_000;
 
+/// A shell and the arguments that make it run one command line.
+#[cfg(any(windows, test))]
+#[derive(Debug, PartialEq, Eq)]
+struct ShellInvocation {
+    program: String,
+    args: Vec<String>,
+}
+
+/// The first file called `name` in the directories of `path_var` (the value of `PATH`).
+#[cfg(any(windows, test))]
+fn find_in_path(name: &str, path_var: Option<&std::ffi::OsStr>) -> Option<std::path::PathBuf> {
+    std::env::split_paths(path_var?)
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+/// How to run `command` on Windows: PowerShell 7 (`pwsh`) when it was found, `cmd` otherwise.
+///
+/// `pwsh -Command` reports 0 or 1 whatever a native program returned, so the command is followed by a line that
+/// passes the last native exit code on; the agent reports it as `exit code: N`.
+#[cfg(any(windows, test))]
+fn windows_shell_invocation(pwsh: Option<&std::path::Path>, command: &str) -> ShellInvocation {
+    match pwsh {
+        Some(path) => ShellInvocation {
+            program: path.to_string_lossy().into_owned(),
+            args: vec![
+                "-NoLogo".into(),
+                "-NoProfile".into(),
+                "-NonInteractive".into(),
+                "-Command".into(),
+                format!("{command}\nif ($LASTEXITCODE) {{ exit $LASTEXITCODE }}"),
+            ],
+        },
+        None => ShellInvocation {
+            program: "cmd".into(),
+            args: vec!["/C".into(), command.into()],
+        },
+    }
+}
+
 fn build_shell_command(command: &str) -> Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let mut cmd = Command::new("cmd");
-        cmd.args(["/C", command]).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let pwsh = find_in_path("pwsh.exe", std::env::var_os("PATH").as_deref());
+        let invocation = windows_shell_invocation(pwsh.as_deref(), command);
+        let mut cmd = Command::new(invocation.program);
+        cmd.args(invocation.args).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         cmd
     }
     #[cfg(not(windows))]
@@ -137,5 +179,60 @@ mod tests {
         let mut emoji = "ab😀cd".to_string(); // 2 + 4 + 2 = 8 bytes
         truncate_utf8(&mut emoji, 4);
         assert_eq!(emoji, "ab");
+    }
+
+    #[test]
+    fn find_in_path_returns_the_first_directory_holding_the_file() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        std::fs::write(second.path().join("pwsh.exe"), "").unwrap();
+        let path = std::env::join_paths([first.path(), second.path()]).unwrap();
+        assert_eq!(
+            find_in_path("pwsh.exe", Some(&path)),
+            Some(second.path().join("pwsh.exe"))
+        );
+
+        std::fs::write(first.path().join("pwsh.exe"), "").unwrap();
+        assert_eq!(
+            find_in_path("pwsh.exe", Some(&path)),
+            Some(first.path().join("pwsh.exe"))
+        );
+    }
+
+    #[test]
+    fn find_in_path_finds_nothing_without_the_file_a_path_or_with_only_a_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = std::env::join_paths([dir.path()]).unwrap();
+        assert_eq!(find_in_path("pwsh.exe", Some(&path)), None);
+        assert_eq!(find_in_path("pwsh.exe", None), None);
+
+        // a folder that happens to be called pwsh.exe is not a shell
+        std::fs::create_dir(dir.path().join("pwsh.exe")).unwrap();
+        assert_eq!(find_in_path("pwsh.exe", Some(&path)), None);
+    }
+
+    #[test]
+    fn windows_uses_pwsh_when_it_is_in_the_path() {
+        let found = std::path::Path::new(r"C:\Program Files\PowerShell\7\pwsh.exe");
+        let invocation = windows_shell_invocation(Some(found), "echo hi");
+        assert_eq!(invocation.program, found.to_string_lossy());
+        assert_eq!(
+            &invocation.args[..4],
+            ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
+        );
+        let script = &invocation.args[4];
+        assert!(script.starts_with("echo hi\n"), "{script}");
+        assert!(script.contains("exit $LASTEXITCODE"), "{script}");
+    }
+
+    #[test]
+    fn windows_falls_back_to_cmd_without_pwsh() {
+        assert_eq!(
+            windows_shell_invocation(None, "echo hi & exit 3"),
+            ShellInvocation {
+                program: "cmd".into(),
+                args: vec!["/C".into(), "echo hi & exit 3".into()],
+            }
+        );
     }
 }

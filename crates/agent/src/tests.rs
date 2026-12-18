@@ -133,12 +133,23 @@ mod tests {
         );
     }
 
+    /// Whether the shell tool will pick PowerShell 7 here: it looks for `pwsh.exe` in the PATH.
+    #[cfg(windows)]
+    fn has_pwsh() -> bool {
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .any(|dir| dir.join("pwsh.exe").is_file())
+    }
+
     #[test]
     fn test_shell_reports_exit_code() {
         let dir = tempfile::tempdir().unwrap();
-        // `;` separates commands in sh but not in cmd, which runs the command on Windows.
+        // `;` separates commands in sh and PowerShell, `&` in cmd; which one runs depends on what is installed.
         #[cfg(windows)]
-        let cmd = r#"{"command":"echo out & exit 3"}"#;
+        let cmd = if has_pwsh() {
+            r#"{"command":"echo out; exit 3"}"#
+        } else {
+            r#"{"command":"echo out & exit 3"}"#
+        };
         #[cfg(not(windows))]
         let cmd = r#"{"command":"echo out; exit 3"}"#;
         let resp = execute(&req("shell", cmd), &ctx(dir.path()));
@@ -307,7 +318,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
 
         #[cfg(windows)]
-        let cmd = r#"{"command":"ping -n 10 127.0.0.1 >nul","timeout":1}"#;
+        let cmd = r#"{"command":"ping -n 10 127.0.0.1","timeout":1}"#;
         #[cfg(not(windows))]
         let cmd = r#"{"command":"sleep 10","timeout":1}"#;
 
