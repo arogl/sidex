@@ -112,5 +112,33 @@ const res = await build({
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false } },
   loader: { '.json': 'json' },
 }).catch((e) => { console.error(String(e.message).slice(0, 4000)); process.exit(1); });
-const inputs = Object.keys(res.metafile.inputs).length;
+const inputPaths = Object.keys(res.metafile.inputs);
+const inputs = inputPaths.length;
 console.log('bundled', inputs, 'modules ->', out);
+
+// Where each module came from. The layer resolver above prefers the synced VS Code sources in .cache over
+// SideX's own packages/, so a module that exists in both runs as upstream's copy, not SideX's. Reporting the
+// split keeps "ported" from being mistaken for "running". Set SIDEX_EXT_HOST_REPORT=<file> to write the list
+// of modules taken from the cache, and SIDEX_EXT_HOST_STRICT=1 to fail the build when there are any.
+const fromCache = inputPaths.filter((p) => p.replaceAll('\\', '/').includes('.cache/vscode-sync/'));
+const fromPackages = inputPaths.filter((p) => p.replaceAll('\\', '/').startsWith('packages/'));
+const shadowed = fromCache.filter((p) => {
+  const rel = p.replaceAll('\\', '/').split('/packages/')[1];
+  return rel !== undefined && fs.existsSync(`${ROOT}/packages/${rel}`);
+});
+console.log(
+  `sources: ${fromCache.length} from .cache/vscode-sync (${shadowed.length} of them also exist in packages/ and are ` +
+    `shadowed by the cache copy), ${fromPackages.length} from packages/, ${inputs - fromCache.length - fromPackages.length} other`
+);
+if (process.env.SIDEX_EXT_HOST_REPORT) {
+  const lines = fromCache.map((p) => {
+    const rel = p.replaceAll('\\', '/').split('/packages/')[1];
+    return `${shadowed.includes(p) ? 'shadows-packages' : 'cache-only'}\t${rel}`;
+  });
+  fs.writeFileSync(process.env.SIDEX_EXT_HOST_REPORT, lines.sort().join('\n') + '\n');
+  console.log('wrote the list of cache modules to', process.env.SIDEX_EXT_HOST_REPORT);
+}
+if (process.env.SIDEX_EXT_HOST_STRICT === '1' && fromCache.length > 0) {
+  console.error(`SIDEX_EXT_HOST_STRICT: ${fromCache.length} module(s) came from .cache/vscode-sync, not packages/`);
+  process.exit(1);
+}
