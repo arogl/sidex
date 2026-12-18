@@ -11,6 +11,7 @@ import {
 	mergeServers,
 	parseMcpConfig,
 	parseStoredNames,
+	planToolRegistrations,
 	staleWorkspaceServers,
 	stdioInvocation,
 	workspaceOnlyNames
@@ -263,5 +264,31 @@ describe('workspace server cleanup', () => {
 		expect(parseStoredNames('{nope')).toEqual([]);
 		expect(parseStoredNames('{"a":1}')).toEqual([]);
 		expect(parseStoredNames('["a",3,"b"]')).toEqual(['a', 'b']);
+	});
+});
+
+describe('planToolRegistrations', () => {
+	const tool = (server: string, name: string) => ({ server, name, description: '', inputSchema: {} });
+
+	test('gives each tool its id and keeps ids apart from taken ones and from each other', () => {
+		const planned = planToolRegistrations(
+			[tool('fs', 'read'), tool('fs', 'read'), tool('git', 'log')],
+			new Set(['mcp_fs_read'])
+		);
+		expect(planned.map(p => p.id)).toEqual(['mcp_fs_read_2', 'mcp_fs_read_3', 'mcp_git_log']);
+	});
+
+	test('with live servers, leaves out the tools of the others', () => {
+		const planned = planToolRegistrations([tool('fs', 'read'), tool('git', 'log')], new Set(), new Set(['git']));
+		expect(planned.map(p => p.tool.server)).toEqual(['git']);
+	});
+
+	test('a server switched off lists no tools, so nothing is planned for it (and its tools disappear on sync)', () => {
+		expect(planToolRegistrations([], new Set())).toEqual([]);
+	});
+
+	test('the same listing plans the same ids again, so a sync does not renumber tools', () => {
+		const tools = [tool('fs', 'read'), tool('fs', 'write')];
+		expect(planToolRegistrations(tools, new Set())).toEqual(planToolRegistrations(tools, new Set()));
 	});
 });
