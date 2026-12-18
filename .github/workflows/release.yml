@@ -11,6 +11,10 @@ on:
         required: true
         default: "0.1.3"
 
+# Least privilege by default: a job that needs more declares its own permissions.
+permissions:
+  contents: read
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
