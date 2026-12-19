@@ -135,6 +135,12 @@ export function trustKey(extensionId: string, collectionId: string, label: strin
 	return `${extensionId.toLowerCase()}|${collectionId}|${label}`;
 }
 
+/** `trusted` without anything the extension was allowed to run, so a reinstall is asked about again. */
+export function forgetExtensionTrust(trusted: Iterable<string>, extensionId: string): string[] {
+	const prefix = `${extensionId.toLowerCase()}|`;
+	return [...trusted].filter(key => !key.startsWith(prefix));
+}
+
 /** The command or address shown in the question, so the user sees what would run. */
 export function describeLaunch(server: IMcpServer): string {
 	return 'url' in server ? server.url : [server.command, ...server.args].join(' ');

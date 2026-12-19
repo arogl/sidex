@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { Emitter } from '@sidex/base/common/event.js';
 import { ExtensionMcpServersService } from '../../browser/tools/extensionMcpServersService.js';
 import type { IExtensionMcpServer } from '../../common/tools/extensionMcpServers.js';
 
@@ -38,8 +39,10 @@ function setup(answers: boolean[]) {
 		get: (key: string) => store.get(key),
 		store: (key: string, value: string) => void store.set(key, value)
 	};
-	const service = new ExtensionMcpServersService(dialogs as any, storage as any);
-	return { service, asked, store };
+	const uninstalled = new Emitter<{ identifier: { id: string }; error?: string }>();
+	const management = { onDidUninstallExtension: uninstalled.event };
+	const service = new ExtensionMcpServersService(dialogs as any, storage as any, management as any);
+	return { service, asked, store, uninstalled };
 }
 
 describe('ExtensionMcpServersService', () => {
@@ -51,6 +54,25 @@ describe('ExtensionMcpServersService', () => {
 		expect(asked).toHaveLength(1);
 		expect(asked[0]).toContain('pub.ext');
 		expect(asked[0]).toContain('Docs');
+	});
+
+	test('asks again when an extension comes back after being uninstalled', async () => {
+		const { service, asked, uninstalled } = setup([true, true]);
+		service.set('c', [entry('Docs')]);
+		await service.resolve(new Set());
+		uninstalled.fire({ identifier: { id: 'Pub.Ext' } });
+		await service.resolve(new Set());
+		expect(asked).toHaveLength(2);
+	});
+
+	test('keeps what was allowed when another extension is uninstalled or the uninstall failed', async () => {
+		const { service, asked, uninstalled } = setup([true]);
+		service.set('c', [entry('Docs')]);
+		await service.resolve(new Set());
+		uninstalled.fire({ identifier: { id: 'other.ext' } });
+		uninstalled.fire({ identifier: { id: 'pub.ext' }, error: 'failed' });
+		await service.resolve(new Set());
+		expect(asked).toHaveLength(1);
 	});
 
 	test('leaves out a refused server and does not ask again in the same session', async () => {
@@ -121,7 +143,8 @@ describe('ExtensionMcpServersService', () => {
 		};
 		const store = new Map<string, string>();
 		const storage = { get: (k: string) => store.get(k), store: (k: string, v: string) => void store.set(k, v) };
-		const service = new ExtensionMcpServersService(dialogs as any, storage as any);
+		const management = { onDidUninstallExtension: new Emitter<never>().event };
+		const service = new ExtensionMcpServersService(dialogs as any, storage as any, management as any);
 		service.set('a', [entry('One'), entry('Two')]);
 		service.set('b', [entry('Three')]);
 		await Promise.all([service.resolve(new Set()), service.resolve(new Set())]);
