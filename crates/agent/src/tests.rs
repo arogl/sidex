@@ -136,10 +136,16 @@ mod tests {
     #[test]
     fn test_shell_reports_exit_code() {
         let dir = tempfile::tempdir().unwrap();
-        let resp = execute(
-            &req("shell", r#"{"command":"echo out; exit 3"}"#),
-            &ctx(dir.path()),
-        );
+        // `;` separates commands in sh and PowerShell, `&` in cmd; which one runs depends on what is installed.
+        #[cfg(windows)]
+        let cmd = if crate::tools::shell::runs_in_powershell() {
+            r#"{"command":"echo out; exit 3"}"#
+        } else {
+            r#"{"command":"echo out & exit 3"}"#
+        };
+        #[cfg(not(windows))]
+        let cmd = r#"{"command":"echo out; exit 3"}"#;
+        let resp = execute(&req("shell", cmd), &ctx(dir.path()));
         assert!(resp.error.is_empty(), "{}", resp.error);
         assert!(resp.output.contains("out"), "{}", resp.output);
         assert!(resp.output.contains("exit code: 3"), "{}", resp.output);
@@ -340,6 +346,44 @@ mod tests {
         assert!(
             !resp.error.is_empty(),
             "expected error reading deleted file, got output: {}",
+            resp.output
+        );
+    }
+
+    #[test]
+    fn test_shell_large_output_does_not_deadlock() {
+        let dir = tempfile::tempdir().unwrap();
+        // Write >128 KB to a file and print it via the shell tool to exceed OS pipe buffers
+        let payload = "x".repeat(130_000);
+        fs::write(dir.path().join("big.txt"), &payload).unwrap();
+
+        #[cfg(windows)]
+        let cmd = r#"{"command":"type big.txt","timeout":5}"#;
+        #[cfg(not(windows))]
+        let cmd = r#"{"command":"cat big.txt","timeout":5}"#;
+
+        let resp = execute(&req("shell", cmd), &ctx(dir.path()));
+        assert!(resp.error.is_empty(), "error: {}", resp.error);
+        assert!(
+            resp.output.ends_with("...(truncated)"),
+            "expected truncated output"
+        );
+    }
+
+    #[test]
+    fn test_shell_timeout_kills_process() {
+        let dir = tempfile::tempdir().unwrap();
+
+        #[cfg(windows)]
+        let cmd = r#"{"command":"ping -n 10 127.0.0.1","timeout":1}"#;
+        #[cfg(not(windows))]
+        let cmd = r#"{"command":"sleep 10","timeout":1}"#;
+
+        let resp = execute(&req("shell", cmd), &ctx(dir.path()));
+        assert!(
+            resp.error.contains("timed out"),
+            "expected timeout error, got error={:?}, output={:?}",
+            resp.error,
             resp.output
         );
     }

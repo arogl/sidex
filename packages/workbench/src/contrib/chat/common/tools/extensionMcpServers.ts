@@ -16,8 +16,6 @@ export interface IExtensionMcpServer {
 	readonly extensionId: string;
 	/** The collection the extension registered it in. */
 	readonly collectionId: string;
-	/** Collections the extension marks as trusted do not ask before their servers start. */
-	readonly trustedByDefault: boolean;
 	readonly label: string;
 	readonly launch: McpServerLaunch.Serialized;
 	/**

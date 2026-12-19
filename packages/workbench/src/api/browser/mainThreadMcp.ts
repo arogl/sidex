@@ -90,6 +90,9 @@ export class MainThreadMcp extends Disposable implements MainThreadMcpShape {
 		this._servers.delete(collectionId);
 	}
 
+	// The extension host marks every collection an extension registers as `isTrustedByDefault`, and VS Code takes
+	// installing the extension as the user's decision. SideX asks anyway, once per server, because a stdio server
+	// is a program that runs with the user's rights; so that flag is deliberately not passed on.
 	private _entry(
 		collection: McpCollectionDefinition.FromExtHost,
 		def: McpServerDefinition.Serialized
@@ -97,7 +100,6 @@ export class MainThreadMcp extends Disposable implements MainThreadMcpShape {
 		return {
 			extensionId: collection.extensionId,
 			collectionId: collection.id,
-			trustedByDefault: collection.isTrustedByDefault,
 			label: def.label,
 			launch: def.launch,
 			prepare: async () => {

@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { addDisposableListener } from '@sidex/base/browser/dom.js';
 import { RunOnceScheduler } from '@sidex/base/common/async.js';
 import { decodeBase64 } from '@sidex/base/common/buffer.js';
 import { CancellationToken } from '@sidex/base/common/cancellation.js';
@@ -42,12 +43,13 @@ import {
 	IMcpToolInfo,
 	IMcpToolResult,
 	isRemoteServer,
+	MCP_SERVERS_CHANGED_EVENT,
 	mcpInputSchema,
 	mcpResultParts,
-	mcpToolId,
 	mergeServers,
 	parseMcpConfig,
 	parseStoredNames,
+	planToolRegistrations,
 	staleWorkspaceServers,
 	workspaceOnlyNames
 } from '../../common/tools/mcpTools.js';
@@ -77,6 +79,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 
 	private readonly _registrations = this._register(new DisposableStore());
 	private readonly _reload = this._register(new RunOnceScheduler(() => void this._load(), 500));
+	private readonly _sync = this._register(new RunOnceScheduler(() => void this._syncTools(), 100));
 	private _running = false;
 	private _dirty = false;
 	private _loaded = false;
@@ -104,6 +107,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			})
 		);
 		this._register(this._extensionServers.onDidChange(() => this._reload.schedule()));
+		this._register(addDisposableListener(window, MCP_SERVERS_CHANGED_EVENT, () => this._sync.schedule()));
 		this._register(
 			this._fileService.onDidFilesChange(e => {
 				if (this._configFiles().some(file => e.affects(file))) {
@@ -220,18 +224,13 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			return [] as IMcpToolInfo[];
 		});
 		const live = new Set(servers.filter((_, i) => connected[i]).map(s => s.name));
-		let count = 0;
+		const planned = planToolRegistrations(tools, taken, live);
 		const perServer = new Map<string, number>();
-		for (const tool of tools) {
-			if (!live.has(tool.server)) {
-				continue;
-			}
-			const id = mcpToolId(tool.server, tool.name, taken);
-			taken.add(id);
+		for (const { id, tool } of planned) {
 			this._registrations.add(this._registerTool(id, tool));
 			perServer.set(tool.server, (perServer.get(tool.server) ?? 0) + 1);
-			count++;
 		}
+		const count = planned.length;
 		// One line per server, so a missing tool list can be traced to the server that did not connect.
 		servers.forEach((server, i) => {
 			const transport = isRemoteServer(server) ? server.type : 'stdio';
@@ -244,6 +243,34 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			`${LOG} ${servers.length} server(s) configured, ${live.size} connected, ${count} tool(s) registered` +
 				(reloading ? ' (reloaded)' : '')
 		);
+	}
+
+	/**
+	 * Registers the chat tools of whatever the desktop has connected right now, without touching the servers.
+	 * The Plugins settings switch servers on and off behind this contribution's back; asking the desktop is
+	 * what keeps the tool list honest. A full load in progress lists the tools itself when it finishes.
+	 */
+	private async _syncTools(): Promise<void> {
+		if (this._running) {
+			return;
+		}
+		let tools: IMcpToolInfo[];
+		try {
+			tools = await invoke<IMcpToolInfo[]>('mcp_list_tools');
+		} catch (e) {
+			console.warn(`${LOG} could not list tools`, e);
+			return;
+		}
+		if (this._running) {
+			return;
+		}
+		this._registrations.clear();
+		const taken = new Set<string>(Array.from(this._toolsService.getTools(undefined), t => t.id));
+		const planned = planToolRegistrations(tools, taken);
+		for (const { id, tool } of planned) {
+			this._registrations.add(this._registerTool(id, tool));
+		}
+		console.info(`${LOG} Plugins change: ${planned.length} tool(s) registered`);
 	}
 
 	/** Removes the servers an earlier run took from `key`'s source that it no longer asks for. */

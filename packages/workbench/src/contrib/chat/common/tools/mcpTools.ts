@@ -245,6 +245,38 @@ export function mcpToolId(server: string, tool: string, taken: ReadonlySet<strin
 	}
 }
 
+/** Fired on `window` by the Plugins settings after it connects, disconnects, adds or removes a server. */
+export const MCP_SERVERS_CHANGED_EVENT = 'sidex-mcp-servers-changed';
+
+export interface IPlannedMcpTool {
+	readonly id: string;
+	readonly tool: IMcpToolInfo;
+}
+
+/**
+ * The chat tools to register for the tools a desktop store lists, each with an id that clashes with neither
+ * `taken` (ids other sources already use) nor another planned tool. With `liveServers`, tools of any other
+ * server are left out. The desktop only lists the tools of connected servers, so listing is what keeps the
+ * chat in step with a server being switched off or on.
+ */
+export function planToolRegistrations(
+	tools: readonly IMcpToolInfo[],
+	taken: ReadonlySet<string>,
+	liveServers?: ReadonlySet<string>
+): IPlannedMcpTool[] {
+	const used = new Set(taken);
+	const planned: IPlannedMcpTool[] = [];
+	for (const tool of tools) {
+		if (liveServers && !liveServers.has(tool.server)) {
+			continue;
+		}
+		const id = mcpToolId(tool.server, tool.name, used);
+		used.add(id);
+		planned.push({ id, tool });
+	}
+	return planned;
+}
+
 /** MCP gives every tool an object schema; a missing or malformed one becomes "no parameters". */
 export function mcpInputSchema(
 	schema: unknown
