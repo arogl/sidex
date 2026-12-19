@@ -714,6 +714,8 @@ pub struct McpState {
     config_path: Mutex<String>,
     /// What a server printed the last time it failed to start; it has no connection to read it from.
     failed_output: Mutex<HashMap<String, Vec<String>>>,
+    /// Held while the config is written, so saves run one at a time.
+    save_lock: Mutex<()>,
 }
 
 impl McpState {
@@ -728,6 +730,7 @@ impl McpState {
             configs: Mutex::new(Vec::new()),
             config_path: Mutex::new(config_path),
             failed_output: Mutex::new(HashMap::new()),
+            save_lock: Mutex::new(()),
         }
     }
 
@@ -754,6 +757,10 @@ impl McpState {
     }
 
     async fn save_config(&self) -> Result<(), String> {
+        // One save at a time. They all write the same temporary file, so two overlapping saves made the first
+        // rename take the file the second was about to rename ("cannot find the file specified"). Taking the
+        // snapshot after the lock also makes the last save the one holding the newest list.
+        let _saving = self.save_lock.lock().await;
         let path = self.config_path.lock().await.clone();
         let json = {
             let configs = self.configs.lock().await;
@@ -1624,5 +1631,66 @@ mod pagination_and_content_tests {
         assert_eq!(parts[1].data.as_deref(), Some("QUJD"));
         assert_eq!(parts[1].text, None);
         assert_eq!(parts[2].text.as_deref(), Some("file:///c"));
+    }
+}
+
+#[cfg(test)]
+mod save_config_tests {
+    use super::*;
+
+    fn config(name: &str) -> McpServerConfig {
+        serde_json::from_value(serde_json::json!({ "name": name, "command": "x" })).unwrap()
+    }
+
+    /// Several servers are added at once when a workspace loads or an extension registers a collection, and every
+    /// add saves the config. The saves must not trip over each other.
+    #[test]
+    fn saves_that_overlap_all_succeed_and_the_file_ends_up_complete() {
+        // No tempfile crate in this one, so a folder of our own under the system temp folder.
+        let dir = std::env::temp_dir().join(format!("sidex-mcp-save-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mcp-servers.json");
+        let state = std::sync::Arc::new(McpState {
+            servers: Mutex::new(HashMap::new()),
+            configs: Mutex::new(Vec::new()),
+            config_path: Mutex::new(path.to_string_lossy().to_string()),
+            failed_output: Mutex::new(HashMap::new()),
+            save_lock: Mutex::new(()),
+        });
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(4)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let mut tasks = Vec::new();
+            for i in 0..48 {
+                let state = state.clone();
+                tasks.push(tokio::spawn(async move {
+                    state
+                        .configs
+                        .lock()
+                        .await
+                        .push(config(&format!("server-{i}")));
+                    state.save_config().await
+                }));
+            }
+            for task in tasks {
+                task.await.unwrap().expect("a save failed");
+            }
+        });
+
+        let saved: Vec<McpServerConfig> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.len(), 48);
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temp files left behind: {leftovers:?}"
+        );
     }
 }
