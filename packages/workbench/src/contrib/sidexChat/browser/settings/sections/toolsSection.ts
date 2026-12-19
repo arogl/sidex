@@ -5,6 +5,7 @@
 
 import type { SettingsSection } from '../sidexSettingsPanel.js';
 import { createCustomDropdown } from '../sidexSettingsStyles.js';
+import { AUTO_RUN_MODES, readSavedChoice, readSavedFlag } from './toolsSettingsValues.js';
 
 type TauriInvoke = ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null;
 
@@ -55,12 +56,7 @@ export class ToolsSection implements SettingsSection {
 		card.className = 'sidex-settings-card';
 
 		const modeRow = this._createRow(card, 'Auto-Run Mode', '');
-		this._addSelect(
-			modeRow,
-			['Run Everything (Unsandboxed)', 'Ask for approval', 'Sandboxed'],
-			'Run Everything (Unsandboxed)',
-			'tools.autoRunMode'
-		);
+		this._addSelect(modeRow, [...AUTO_RUN_MODES], AUTO_RUN_MODES[0], 'tools.autoRunMode');
 
 		container.appendChild(card);
 	}
@@ -112,6 +108,9 @@ export class ToolsSection implements SettingsSection {
 			}
 		});
 		row.querySelector('.sidex-settings-row-action')!.appendChild(toggle);
+		this._loadSaved(settingKey, saved => {
+			toggle.classList.toggle('on', readSavedFlag(saved, initialState));
+		});
 		return toggle;
 	}
 
@@ -122,7 +121,20 @@ export class ToolsSection implements SettingsSection {
 			}
 		});
 		row.querySelector('.sidex-settings-row-action')!.appendChild(dropdown);
+		this._loadSaved(settingKey, saved => {
+			(dropdown as any).setValue(readSavedChoice(saved, options, defaultValue));
+		});
 		return dropdown;
+	}
+
+	/** Reads a saved setting once and hands it over; the row keeps its default if nothing is saved. */
+	private _loadSaved(settingKey: string, apply: (saved: unknown) => void): void {
+		if (!this._invoke) {
+			return;
+		}
+		this._invoke('settings_get', { section: settingKey })
+			.then(apply)
+			.catch(() => {});
 	}
 
 	dispose(): void {
