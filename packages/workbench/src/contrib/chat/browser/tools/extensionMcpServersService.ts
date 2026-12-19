@@ -93,9 +93,6 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 	}
 
 	private _isAllowed(source: IExtensionMcpServer, what: string): Promise<boolean> {
-		if (source.trustedByDefault) {
-			return Promise.resolve(true);
-		}
 		const key = trustKey(source.extensionId, source.collectionId, source.label);
 		if (this._trusted().has(key)) {
 			return Promise.resolve(true);

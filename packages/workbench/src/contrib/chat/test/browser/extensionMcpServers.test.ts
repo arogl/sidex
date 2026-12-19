@@ -35,7 +35,7 @@ function http(over: Record<string, unknown> = {}): Launch {
 }
 
 function entry(label: string, launch: Launch, extensionId = 'pub.ext'): IExtensionMcpServer {
-	return { extensionId, collectionId: `${extensionId}/c`, trustedByDefault: false, label, launch };
+	return { extensionId, collectionId: `${extensionId}/c`, label, launch };
 }
 
 describe('convertLaunch', () => {

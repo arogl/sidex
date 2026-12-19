@@ -19,7 +19,6 @@ function entry(label: string, over: Partial<IExtensionMcpServer> = {}): IExtensi
 	return {
 		extensionId: 'pub.ext',
 		collectionId: 'ext.pub.ext/c',
-		trustedByDefault: false,
 		label,
 		launch: launch(),
 		...over
@@ -60,13 +59,6 @@ describe('ExtensionMcpServersService', () => {
 		expect((await service.resolve(new Set())).servers).toEqual([]);
 		expect((await service.resolve(new Set())).servers).toEqual([]);
 		expect(asked).toHaveLength(1);
-	});
-
-	test('does not ask for a collection its extension marks as trusted', async () => {
-		const { service, asked } = setup([]);
-		service.set('c', [entry('Docs', { trustedByDefault: true })]);
-		expect((await service.resolve(new Set())).servers).toHaveLength(1);
-		expect(asked).toEqual([]);
 	});
 
 	test('an allowed server stays allowed after a restart, but only that server', async () => {
