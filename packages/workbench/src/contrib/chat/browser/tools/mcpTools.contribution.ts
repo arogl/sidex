@@ -205,8 +205,6 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 
 		const reloading = this._loaded;
 		this._loaded = true;
-		this._registrations.clear();
-		const taken = new Set<string>(Array.from(this._toolsService.getTools(undefined), t => t.id));
 
 		// The desktop store is not read at startup, and saving without reading would drop servers saved earlier.
 		await invoke('mcp_reload_config').catch((e: unknown) => console.warn(`${LOG} could not load saved servers`, e));
@@ -224,6 +222,10 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			return [] as IMcpToolInfo[];
 		});
 		const live = new Set(servers.filter((_, i) => connected[i]).map(s => s.name));
+		// Swap the tools in one step now that the servers are back. Clearing them before reconnecting would
+		// leave the chat without MCP tools for as long as a server takes to start, and a reload does that again.
+		this._registrations.clear();
+		const taken = new Set<string>(Array.from(this._toolsService.getTools(undefined), t => t.id));
 		const planned = planToolRegistrations(tools, taken, live);
 		const perServer = new Map<string, number>();
 		for (const { id, tool } of planned) {

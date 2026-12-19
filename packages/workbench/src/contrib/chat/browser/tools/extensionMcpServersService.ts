@@ -8,11 +8,13 @@ import { Disposable } from '@sidex/base/common/lifecycle.js';
 import Severity from '@sidex/base/common/severity.js';
 import { localize } from '@sidex/base/nls.js';
 import { IDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
+import { IExtensionManagementService } from '@sidex/platform/extensionManagement/common/extensionManagement.js';
 import { InstantiationType, registerSingleton } from '@sidex/platform/instantiation/common/extensions.js';
 import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
 import {
 	convertLaunch,
 	describeLaunch,
+	forgetExtensionTrust,
 	type IExtensionMcpServer,
 	planExtensionServers,
 	trustKey
@@ -39,9 +41,29 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 
 	constructor(
 		@IDialogService private readonly _dialogService: IDialogService,
-		@IStorageService private readonly _storageService: IStorageService
+		@IStorageService private readonly _storageService: IStorageService,
+		@IExtensionManagementService extensionManagementService: IExtensionManagementService
 	) {
 		super();
+		// An uninstalled extension is a stranger again if it comes back, so it is asked about again.
+		this._register(
+			extensionManagementService.onDidUninstallExtension(e => {
+				if (!e.error) {
+					this._forget(e.identifier.id);
+				}
+			})
+		);
+	}
+
+	private _forget(extensionId: string): void {
+		const prefix = `${extensionId.toLowerCase()}|`;
+		for (const key of [...this._refused]) {
+			if (key.startsWith(prefix)) {
+				this._refused.delete(key);
+			}
+		}
+		const kept = forgetExtensionTrust(this._trusted(), extensionId);
+		this._storageService.store(TRUSTED_KEY, JSON.stringify(kept), StorageScope.APPLICATION, StorageTarget.MACHINE);
 	}
 
 	set(collectionId: string, servers: readonly IExtensionMcpServer[]): void {
