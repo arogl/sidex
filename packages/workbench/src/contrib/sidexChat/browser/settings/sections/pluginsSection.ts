@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { isWindows } from '@sidex/base/common/platform.js';
+import { MCP_SERVERS_CHANGED_EVENT } from '../../../../chat/common/tools/mcpTools.js';
 import type { SettingsSection } from '../sidexSettingsPanel.js';
 import { createCustomDropdown } from '../sidexSettingsStyles.js';
 import {
@@ -101,6 +102,11 @@ export class PluginsSection implements SettingsSection {
 		container.appendChild(this._mcpListEl);
 
 		await this._refreshServers();
+	}
+
+	/** Tells the chat to list the desktop's connected tools again, so its tool list follows what happened here. */
+	private _announceChange(): void {
+		window.dispatchEvent(new Event(MCP_SERVERS_CHANGED_EVENT));
 	}
 
 	private async _refreshServers(): Promise<void> {
@@ -206,7 +212,10 @@ export class PluginsSection implements SettingsSection {
 							console.warn(`[sidex-mcp] Plugins toggle: ${cmd} '${server.name}' failed: ${errorMessage(error)}`);
 							this._errors.set(server.name, errorMessage(error));
 						})
-						.finally(() => this._refreshServers());
+						.finally(() => {
+							this._announceChange();
+							void this._refreshServers();
+						});
 				}
 			});
 			action.appendChild(toggle);
@@ -220,7 +229,10 @@ export class PluginsSection implements SettingsSection {
 					this._invoke('mcp_remove_server', { serverName: server.name })
 						.then(() => this._errors.delete(server.name))
 						.catch(error => this._errors.set(server.name, errorMessage(error)))
-						.finally(() => this._refreshServers());
+						.finally(() => {
+							this._announceChange();
+							void this._refreshServers();
+						});
 				}
 			});
 			action.appendChild(removeBtn);
@@ -343,7 +355,10 @@ export class PluginsSection implements SettingsSection {
 					this._showFormError(errorMessage(error));
 				}
 			)
-			.finally(() => this._refreshServers());
+			.finally(() => {
+				this._announceChange();
+				void this._refreshServers();
+			});
 	}
 
 	private _createRow(parent: HTMLElement, label: string, description?: string): HTMLElement {
