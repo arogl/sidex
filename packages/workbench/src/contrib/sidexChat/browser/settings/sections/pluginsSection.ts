@@ -49,11 +49,14 @@ export class PluginsSection implements SettingsSection {
 
 	/** Drawn by the Tools & MCPs screen, between Context and Auto-Run. */
 	renderBrowserSection(container: HTMLElement): void {
+		// A sub-heading like Context and Auto-Run: it is drawn on the Tools & MCPs page, under that page's title.
+		const header = document.createElement('div');
+		header.className = 'sidex-settings-subsection-header';
 		const sectionTitle = document.createElement('div');
 		sectionTitle.className = 'sidex-settings-section-title';
 		sectionTitle.textContent = 'Browser';
-		sectionTitle.style.marginTop = '24px';
-		container.appendChild(sectionTitle);
+		header.appendChild(sectionTitle);
+		container.appendChild(header);
 
 		const card = document.createElement('div');
 		card.className = 'sidex-settings-card';
