@@ -11,6 +11,7 @@ import {
 	mergeServers,
 	parseMcpConfig,
 	parseStoredNames,
+	planConnections,
 	planToolRegistrations,
 	staleWorkspaceServers,
 	stdioInvocation,
@@ -290,5 +291,34 @@ describe('planToolRegistrations', () => {
 	test('the same listing plans the same ids again, so a sync does not renumber tools', () => {
 		const tools = [tool('fs', 'read'), tool('fs', 'write')];
 		expect(planToolRegistrations(tools, new Set())).toEqual(planToolRegistrations(tools, new Set()));
+	});
+});
+
+describe('planConnections', () => {
+	const servers = [
+		{ name: 'a', signature: '1' },
+		{ name: 'b', signature: '2' },
+		{ name: 'c', signature: '3' }
+	];
+
+	test('connects everything the first time', () => {
+		expect(planConnections(servers, new Map())).toEqual({ connect: ['a', 'b', 'c'], keep: [] });
+	});
+
+	test('leaves a server alone when its configuration is the one applied last time', () => {
+		const applied = new Map([
+			['a', '1'],
+			['b', '2'],
+			['c', '3']
+		]);
+		expect(planConnections(servers, applied)).toEqual({ connect: [], keep: ['a', 'b', 'c'] });
+	});
+
+	test('connects only the server that is new or whose configuration changed', () => {
+		const applied = new Map([
+			['a', '1'],
+			['b', 'old']
+		]);
+		expect(planConnections(servers, applied)).toEqual({ connect: ['b', 'c'], keep: ['a'] });
 	});
 });
