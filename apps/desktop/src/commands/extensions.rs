@@ -285,15 +285,30 @@ pub async fn install_extension_from_url(url: String) -> Result<InstalledExtensio
     result
 }
 
+/// The name of the folder in `extensions_dir` that holds extension `id`. The installer names it after the id as
+/// the manifest spells it (`KylinIDETeam.gitlens`), while the workbench reports ids in lower case, so a
+/// case-sensitive file system (Linux, most macOS volumes) needs a lookup that ignores case.
+fn installed_folder_name(extensions_dir: &Path, id: &str) -> Option<String> {
+    if extensions_dir.join(id).is_dir() {
+        return Some(id.to_string());
+    }
+    let wanted = id.to_lowercase();
+    fs::read_dir(extensions_dir)
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .find(|name| name.to_lowercase() == wanted)
+}
+
 #[tauri::command]
 pub async fn uninstall_extension(extension_id: String) -> Result<(), String> {
     let safe_id = sanitize_ext_id(&extension_id).map_err(|e| format!("{e:#}"))?;
     let target_dir = user_extensions_dir();
-    let ext_dir = target_dir.join(&safe_id);
-    if !ext_dir.exists() {
+    let Some(folder) = installed_folder_name(&target_dir, &safe_id) else {
         return Err(format!("not installed: {extension_id}"));
-    }
-    crate_uninstall(&safe_id, &target_dir).map_err(|e| format!("remove: {e:#}"))?;
+    };
+    crate_uninstall(&folder, &target_dir).map_err(|e| format!("remove: {e:#}"))?;
     log::info!("uninstalled {extension_id}");
     Ok(())
 }
@@ -563,5 +578,45 @@ mod tests {
             rewrite_vsix_platform(PLATFORMLESS, "darwin-arm64"),
             PLATFORMLESS
         );
+    }
+
+    fn scratch_dir(name: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("sidex-ext-folder-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn finds_the_folder_whatever_the_case_of_the_id() {
+        let dir = scratch_dir("case");
+        fs::create_dir(dir.join("KylinIDETeam.gitlens")).unwrap();
+        fs::create_dir(dir.join("eamodio.gitlens")).unwrap();
+
+        let found = installed_folder_name(&dir, "kylinideteam.gitlens").unwrap();
+        // The exact name on a case-sensitive file system; on Windows the lookup may return the id as given.
+        assert!(found.eq_ignore_ascii_case("KylinIDETeam.gitlens"));
+        assert!(dir.join(&found).is_dir());
+        assert_eq!(
+            installed_folder_name(&dir, "eamodio.gitlens").unwrap(),
+            "eamodio.gitlens"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reports_nothing_for_an_extension_that_is_not_installed() {
+        let dir = scratch_dir("missing");
+        fs::create_dir(dir.join("eamodio.gitlens")).unwrap();
+        // A file with the same name is not an installed extension, and neither is another id.
+        fs::write(dir.join("some.file"), b"x").unwrap();
+        assert_eq!(installed_folder_name(&dir, "some.file"), None);
+        assert_eq!(installed_folder_name(&dir, "eamodio.gitlen"), None);
+        assert_eq!(
+            installed_folder_name(&dir.join("nope"), "eamodio.gitlens"),
+            None
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }
