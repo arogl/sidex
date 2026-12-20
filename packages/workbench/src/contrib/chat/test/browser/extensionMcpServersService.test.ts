@@ -56,11 +56,47 @@ describe('ExtensionMcpServersService', () => {
 		expect(asked[0]).toContain('Docs');
 	});
 
+	test('publishing the same servers again does not report a change', () => {
+		const { service } = setup([]);
+		let changes = 0;
+		service.onDidChange(() => changes++);
+		service.set('c', [entry('Docs')]);
+		service.set('c', [entry('Docs', { prepare: async () => launch() })]);
+		service.set('c', [entry('Docs')]);
+		expect(changes).toBe(1);
+	});
+
+	test('reports a change when a server is added, renamed or launched differently', () => {
+		const { service } = setup([]);
+		let changes = 0;
+		service.onDidChange(() => changes++);
+		service.set('c', [entry('Docs')]);
+		service.set('c', [entry('Docs'), entry('More')]);
+		service.set('c', [entry('Docs'), entry('Other')]);
+		service.set('c', [entry('Docs'), entry('Other', { launch: launch({ command: 'other' }) })]);
+		expect(changes).toBe(4);
+	});
+
+	test('uninstalling an extension takes its servers away at once', async () => {
+		const { service, uninstalled } = setup([true, true]);
+		let changes = 0;
+		service.onDidChange(() => changes++);
+		service.set('c', [entry('Docs')]);
+		service.set('d', [entry('Keep', { extensionId: 'other.ext', collectionId: 'ext.other.ext/d' })]);
+		await service.resolve(new Set());
+		changes = 0;
+		uninstalled.fire({ identifier: { id: 'Pub.Ext' } });
+		expect(changes).toBe(1);
+		// The other extension's server is untouched.
+		expect((await service.resolve(new Set())).servers.map(s => s.name)).toEqual(['Keep']);
+	});
+
 	test('asks again when an extension comes back after being uninstalled', async () => {
 		const { service, asked, uninstalled } = setup([true, true]);
 		service.set('c', [entry('Docs')]);
 		await service.resolve(new Set());
 		uninstalled.fire({ identifier: { id: 'Pub.Ext' } });
+		service.set('c', [entry('Docs')]); // installed again
 		await service.resolve(new Set());
 		expect(asked).toHaveLength(2);
 	});
