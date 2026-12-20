@@ -44,11 +44,11 @@ export class PluginsSection implements SettingsSection {
 		desc.textContent = 'Extend SideX with community plugins';
 		container.appendChild(desc);
 
-		this._renderBrowserSection(container);
 		await this._renderMcpSection(container);
 	}
 
-	private _renderBrowserSection(container: HTMLElement): void {
+	/** Drawn by the Tools & MCPs screen, between Context and Auto-Run. */
+	renderBrowserSection(container: HTMLElement): void {
 		const sectionTitle = document.createElement('div');
 		sectionTitle.className = 'sidex-settings-section-title';
 		sectionTitle.textContent = 'Browser';
