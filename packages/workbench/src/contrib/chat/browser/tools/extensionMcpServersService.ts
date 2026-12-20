@@ -8,15 +8,16 @@ import { Disposable } from '@sidex/base/common/lifecycle.js';
 import Severity from '@sidex/base/common/severity.js';
 import { localize } from '@sidex/base/nls.js';
 import { IDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
-import { IExtensionManagementService } from '@sidex/platform/extensionManagement/common/extensionManagement.js';
 import { InstantiationType, registerSingleton } from '@sidex/platform/instantiation/common/extensions.js';
 import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
+import { IWorkbenchExtensionManagementService } from '../../../../services/extensionManagement/common/extensionManagement.js';
 import {
 	convertLaunch,
 	describeLaunch,
 	forgetExtensionTrust,
 	type IExtensionMcpServer,
 	planExtensionServers,
+	sameServers,
 	trustKey
 } from '../../common/tools/extensionMcpServers.js';
 import {
@@ -42,7 +43,7 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 	constructor(
 		@IDialogService private readonly _dialogService: IDialogService,
 		@IStorageService private readonly _storageService: IStorageService,
-		@IExtensionManagementService extensionManagementService: IExtensionManagementService
+		@IWorkbenchExtensionManagementService extensionManagementService: IWorkbenchExtensionManagementService
 	) {
 		super();
 		// An uninstalled extension is a stranger again if it comes back, so it is asked about again.
@@ -64,10 +65,25 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 		}
 		const kept = forgetExtensionTrust(this._trusted(), extensionId);
 		this._storageService.store(TRUSTED_KEY, JSON.stringify(kept), StorageScope.APPLICATION, StorageTarget.MACHINE);
+		// Its servers stop now, not at the next reload of the extension host.
+		let removed = false;
+		for (const [collectionId, servers] of [...this._collections]) {
+			if (servers.some(s => s.extensionId.toLowerCase() === extensionId.toLowerCase())) {
+				this._collections.delete(collectionId);
+				removed = true;
+			}
+		}
+		if (removed) {
+			this._onDidChange.fire();
+		}
 	}
 
 	set(collectionId: string, servers: readonly IExtensionMcpServer[]): void {
+		const before = this._collections.get(collectionId);
 		this._collections.set(collectionId, servers);
+		if (before && sameServers(before, servers)) {
+			return;
+		}
 		this._onDidChange.fire();
 	}
 

@@ -135,6 +135,26 @@ export function trustKey(extensionId: string, collectionId: string, label: strin
 	return `${extensionId.toLowerCase()}|${collectionId}|${label}`;
 }
 
+/**
+ * Whether two lists describe the same servers. `prepare` is a new function each time an extension re-publishes, so
+ * only the data is compared. Publishing the same servers again must not reload the MCP tools: registering a tool
+ * changes a context key, which makes the extensions' collections get published again.
+ */
+export function sameServers(a: readonly IExtensionMcpServer[], b: readonly IExtensionMcpServer[]): boolean {
+	return (
+		a.length === b.length &&
+		a.every((x, i) => {
+			const y = b[i];
+			return (
+				x.extensionId === y.extensionId &&
+				x.collectionId === y.collectionId &&
+				x.label === y.label &&
+				JSON.stringify(x.launch) === JSON.stringify(y.launch)
+			);
+		})
+	);
+}
+
 /** `trusted` without anything the extension was allowed to run, so a reinstall is asked about again. */
 export function forgetExtensionTrust(trusted: Iterable<string>, extensionId: string): string[] {
 	const prefix = `${extensionId.toLowerCase()}|`;
