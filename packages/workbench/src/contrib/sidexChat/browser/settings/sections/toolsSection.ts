@@ -5,7 +5,14 @@
 
 import type { SettingsSection } from '../sidexSettingsPanel.js';
 import { createCustomDropdown } from '../sidexSettingsStyles.js';
-import { AUTO_RUN_MODES, readSavedChoice, readSavedFlag } from './toolsSettingsValues.js';
+import {
+	AUTO_RUN_CHANGED_EVENT,
+	AUTO_RUN_MODES,
+	AUTO_RUN_SETTING_KEY,
+	DEFAULT_AUTO_RUN_MODE,
+	readSavedChoice,
+	readSavedFlag
+} from './toolsSettingsValues.js';
 
 type TauriInvoke = ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null;
 
@@ -56,7 +63,7 @@ export class ToolsSection implements SettingsSection {
 		card.className = 'sidex-settings-card';
 
 		const modeRow = this._createRow(card, 'Auto-Run Mode', '');
-		this._addSelect(modeRow, [...AUTO_RUN_MODES], AUTO_RUN_MODES[0], 'tools.autoRunMode');
+		this._addSelect(modeRow, [...AUTO_RUN_MODES], DEFAULT_AUTO_RUN_MODE, AUTO_RUN_SETTING_KEY);
 
 		container.appendChild(card);
 	}
@@ -117,7 +124,13 @@ export class ToolsSection implements SettingsSection {
 	private _addSelect(row: HTMLElement, options: string[], defaultValue: string, settingKey: string): HTMLElement {
 		const dropdown = createCustomDropdown(options, defaultValue, newValue => {
 			if (this._invoke) {
-				this._invoke('settings_update', { key: settingKey, value: newValue, scope: 'user' }).catch(() => {});
+				this._invoke('settings_update', { key: settingKey, value: newValue, scope: 'user' })
+					.then(() => {
+						if (settingKey === AUTO_RUN_SETTING_KEY) {
+							window.dispatchEvent(new CustomEvent(AUTO_RUN_CHANGED_EVENT));
+						}
+					})
+					.catch(() => {});
 			}
 		});
 		row.querySelector('.sidex-settings-row-action')!.appendChild(dropdown);

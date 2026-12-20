@@ -5,7 +5,7 @@
 import { VSBuffer } from '@sidex/base/common/buffer.js';
 import { CancellationTokenSource } from '@sidex/base/common/cancellation.js';
 import { Emitter, Event } from '@sidex/base/common/event.js';
-import { Disposable } from '@sidex/base/common/lifecycle.js';
+import { Disposable, toDisposable } from '@sidex/base/common/lifecycle.js';
 import { basename } from '@sidex/base/common/resources.js';
 import { URI } from '@sidex/base/common/uri.js';
 import { isCodeEditor } from '@sidex/editor/browser/editorBrowser.js';
@@ -91,6 +91,11 @@ import {
 	normalizeFollowups
 } from './replyActions.js';
 import { parseRetentionDays, RETENTION_SETTING_KEY } from './retention.js';
+import {
+	AUTO_RUN_CHANGED_EVENT,
+	AUTO_RUN_SETTING_KEY,
+	permissionModeFor
+} from './settings/sections/toolsSettingsValues.js';
 
 /** How long a participant gets to suggest follow-ups before the reply is left without any. */
 const FOLLOWUP_TIMEOUT_MS = 5000;
@@ -556,6 +561,7 @@ export class SidexChatService extends Disposable implements ISidexChatService {
 	) {
 		super();
 		this._startRetentionSchedule();
+		this._watchAutoRunMode();
 		this.contextProvider = new ChatContextProvider(
 			fileService,
 			this.editorService,
@@ -714,6 +720,25 @@ export class SidexChatService extends Disposable implements ISidexChatService {
 		} catch {
 			/* */
 		}
+	}
+
+	/**
+	 * Keeps the permission mode in step with Settings > Tools & MCPs > Auto-Run Mode. Until the saved value has
+	 * been read, and when it cannot be, the chat stays on `default`, which asks before risky tools.
+	 */
+	private _watchAutoRunMode(): void {
+		const refresh = () => {
+			const invoke = SidexChatService._getTauriInvoke();
+			if (!invoke) {
+				return;
+			}
+			invoke('settings_get', { section: AUTO_RUN_SETTING_KEY })
+				.then(saved => this.setPermissionMode(permissionModeFor(saved)))
+				.catch(() => this.setPermissionMode('default'));
+		};
+		refresh();
+		window.addEventListener(AUTO_RUN_CHANGED_EVENT, refresh);
+		this._register(toDisposable(() => window.removeEventListener(AUTO_RUN_CHANGED_EVENT, refresh)));
 	}
 
 	setPermissionMode(mode: PermissionMode): void {
