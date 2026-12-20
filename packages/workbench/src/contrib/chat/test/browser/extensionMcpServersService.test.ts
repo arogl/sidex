@@ -101,6 +101,17 @@ describe('ExtensionMcpServersService', () => {
 		expect(asked).toHaveLength(2);
 	});
 
+	test('forgets answers for extensions that are no longer installed', async () => {
+		const { service, asked } = setup([true, true, true]);
+		service.set('c', [entry('Docs')]);
+		service.set('d', [entry('Other', { extensionId: 'other.ext', collectionId: 'ext.other.ext/d' })]);
+		await service.resolve(new Set()); // both allowed
+		service.forgetUninstalled(['Other.Ext']); // pub.ext is gone
+		await service.resolve(new Set());
+		expect(asked).toHaveLength(3); // only pub.ext is asked about again
+		expect(asked[2]).toContain('pub.ext');
+	});
+
 	test('keeps what was allowed when another extension is uninstalled or the uninstall failed', async () => {
 		const { service, asked, uninstalled } = setup([true]);
 		service.set('c', [entry('Docs')]);
