@@ -21,8 +21,55 @@ permissions:
   contents: read
 
 jobs:
+  # Which languages a pull request touches. Every language is analysed on pushes to main and on the schedule,
+  # and whenever the changed files cannot be determined (fail open).
+  changes:
+    name: Languages changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.filter.outputs.matrix }}
+      any: ${{ steps.filter.outputs.any }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the languages with changed files
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          picked=(actions go javascript-typescript python rust)
+          if [ "$EVENT" = "pull_request" ] && [ -n "$BASE_SHA" ] && git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
+            if files=$(git diff --name-only "$BASE_SHA" HEAD) && [ -n "$files" ]; then
+              picked=()
+              # A change to this workflow can change what is analysed, so it analyses everything.
+              if printf '%s\n' "$files" | grep -qE '^\.github/workflows/codeql\.yml$'; then
+                picked=(actions go javascript-typescript python rust)
+              else
+                printf '%s\n' "$files" | grep -qE '^\.github/(workflows|actions)/' && picked+=(actions)
+                printf '%s\n' "$files" | grep -qE '(\.go$|(^|/)go\.(mod|sum)$)' && picked+=(go)
+                printf '%s\n' "$files" | grep -qE '(\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$|(^|/)(package\.json|bun\.lock|tsconfig[^/]*\.json)$)' && picked+=(javascript-typescript)
+                printf '%s\n' "$files" | grep -qE '(\.py$|(^|/)(requirements[^/]*\.txt|pyproject\.toml)$)' && picked+=(python)
+                printf '%s\n' "$files" | grep -qE '(\.rs$|(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$)' && picked+=(rust)
+              fi
+            fi
+          fi
+          # Go is built to be analysed; the others are read as source.
+          matrix=$(printf '%s\n' "${picked[@]}" | jq -R 'select(. != "") | {language: ., "build-mode": (if . == "go" then "autobuild" else "none" end)}' | jq -sc '{include: .}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "any=$([ -n "${picked[*]}" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "Analysing: ${picked[*]:-nothing}"
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
+    # Nothing to analyse (a pull request with no source files) skips the job; none of these checks is required.
+    if: needs.changes.outputs.any == 'true'
     runs-on: ubuntu-latest
     permissions:
       security-events: write # upload results
@@ -32,18 +79,7 @@ jobs:
 
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - language: actions
-            build-mode: none
-          - language: go
-            build-mode: autobuild
-          - language: javascript-typescript
-            build-mode: none
-          - language: python
-            build-mode: none
-          - language: rust
-            build-mode: none
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
 
     steps:
       - name: Checkout repository
