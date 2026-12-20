@@ -24,6 +24,7 @@ import {
 	IStat,
 	IWatchOptions
 } from '../common/files.js';
+import { isNotFoundMessage } from './fileNotFound.js';
 
 interface TauriFileStat {
 	size: number;
@@ -130,7 +131,7 @@ export class TauriFileSystemProvider extends Disposable implements IFileSystemPr
 			raw = await invoke<TauriFileStat>('stat', { path });
 		} catch (err) {
 			const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
-			const isNotFound = /no such file|not found|ENOENT/i.test(msg);
+			const isNotFound = isNotFoundMessage(msg);
 			if (!isNotFound) {
 				console.debug('[SideX-FS] stat failed:', path, err);
 			}
@@ -162,7 +163,7 @@ export class TauriFileSystemProvider extends Disposable implements IFileSystemPr
 			entries = await invoke<TauriDirEntry[]>('read_dir', { path });
 		} catch (err) {
 			const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
-			const isNotFound = /no such file|not found|ENOENT/i.test(msg);
+			const isNotFound = isNotFoundMessage(msg);
 			if (!isNotFound) {
 				console.debug('[SideX-FS] readdir failed:', path, err);
 			}
