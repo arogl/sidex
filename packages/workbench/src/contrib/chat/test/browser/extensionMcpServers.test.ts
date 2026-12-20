@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, keepInstalledTrust, test } from 'bun:test';
 import {
 	convertLaunch,
 	describeLaunch,
 	type IExtensionMcpServer,
+	keepInstalledTrust,
 	planExtensionServers,
 	trustKey
 } from '../../common/tools/extensionMcpServers.js';
@@ -129,5 +130,17 @@ describe('trust', () => {
 		expect(describeLaunch({ name: 'a', type: 'http', url: 'https://e.com/mcp', headers: {} })).toBe(
 			'https://e.com/mcp'
 		);
+	});
+});
+
+describe('keepInstalledTrust', () => {
+	test('keeps answers of installed extensions, whatever the case of their id', () => {
+		const trusted = ['pub.ext|c|a', 'other.ext|d|b', 'gone.ext|e|c'];
+		expect(keepInstalledTrust(trusted, ['Pub.Ext', 'OTHER.ext'])).toEqual(['pub.ext|c|a', 'other.ext|d|b']);
+	});
+
+	test('drops everything when no extension is installed, and ignores a damaged entry', () => {
+		expect(keepInstalledTrust(['pub.ext|c|a', 'junk'], [])).toEqual([]);
+		expect(keepInstalledTrust(['junk'], ['junk'])).toEqual([]);
 	});
 });

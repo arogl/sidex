@@ -135,6 +135,12 @@ export function trustKey(extensionId: string, collectionId: string, label: strin
 	return `${extensionId.toLowerCase()}|${collectionId}|${label}`;
 }
 
+/** `trusted` without the answers for extensions that are no longer installed. */
+export function keepInstalledTrust(trusted: Iterable<string>, installedIds: Iterable<string>): string[] {
+	const installed = new Set([...installedIds].map(id => id.toLowerCase()));
+	return [...trusted].filter(key => installed.has(key.slice(0, Math.max(0, key.indexOf('|')))));
+}
+
 /**
  * Whether two lists describe the same servers. `prepare` is a new function each time an extension re-publishes, so
  * only the data is compared. Publishing the same servers again must not reload the MCP tools: registering a tool

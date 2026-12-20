@@ -33,6 +33,12 @@ export interface IExtensionMcpServersService {
 	delete(collectionId: string): void;
 
 	/**
+	 * Forgets every answer given for an extension that is not in `installedIds`. An extension can disappear
+	 * without this service seeing it (removed while SideX was closed), and it must not stay allowed.
+	 */
+	forgetUninstalled(installedIds: Iterable<string>): void;
+
+	/**
 	 * The servers to run. A server that is not from a collection its extension marks as trusted needs the user's
 	 * permission the first time, so this may show a question; a server the user refused is left out.
 	 * `reservedNames` are the names `mcp.json` already uses, which stay with the file.

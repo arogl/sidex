@@ -16,6 +16,7 @@ import {
 	describeLaunch,
 	forgetExtensionTrust,
 	type IExtensionMcpServer,
+	keepInstalledTrust,
 	planExtensionServers,
 	sameServers,
 	trustKey
@@ -75,6 +76,14 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 		}
 		if (removed) {
 			this._onDidChange.fire();
+		}
+	}
+
+	forgetUninstalled(installedIds: Iterable<string>): void {
+		const trusted = this._trusted();
+		const kept = keepInstalledTrust(trusted, installedIds);
+		if (kept.length !== trusted.size) {
+			this._storageService.store(TRUSTED_KEY, JSON.stringify(kept), StorageScope.APPLICATION, StorageTarget.MACHINE);
 		}
 	}
 

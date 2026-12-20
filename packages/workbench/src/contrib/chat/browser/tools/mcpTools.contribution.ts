@@ -25,6 +25,7 @@ import {
 	registerWorkbenchContribution2,
 	WorkbenchPhase
 } from '../../../../common/contributions.js';
+import { IWorkbenchExtensionManagementService } from '../../../../services/extensionManagement/common/extensionManagement.js';
 import { IExtensionService } from '../../../../services/extensions/common/extensions.js';
 import * as extensionsRegistry from '../../../../services/extensions/common/extensionsRegistry.js';
 import { mcpActivationEvent, mcpContributionPoint } from '../../../mcp/common/mcpConfiguration.js';
@@ -93,7 +94,8 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		@ILogService private readonly _logService: ILogService,
 		@IExtensionMcpServersService private readonly _extensionServers: IExtensionMcpServersService,
 		@IExtensionService private readonly _extensionService: IExtensionService,
-		@IContextKeyService private readonly _contextKeyService: IContextKeyService
+		@IContextKeyService private readonly _contextKeyService: IContextKeyService,
+		@IWorkbenchExtensionManagementService private readonly _extensionManagement: IWorkbenchExtensionManagementService
 	) {
 		super();
 		// An extension only registers its MCP servers once it is running, so start the ones that declare a collection.
@@ -117,6 +119,25 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		);
 		this._register(this._workspaceContextService.onDidChangeWorkspaceFolders(() => this._reload.schedule()));
 		void this._load();
+		void this._forgetUninstalledExtensions();
+	}
+
+	/**
+	 * An extension can be removed while SideX is closed, or by another window, without the uninstall being seen here.
+	 * Once the installed extensions are known, forget the answers given for the ones that are gone; their servers
+	 * leave the desktop store through the stale-server cleanup of the load.
+	 */
+	private async _forgetUninstalledExtensions(): Promise<void> {
+		try {
+			await this._extensionService.whenInstalledExtensionsRegistered();
+			const installed = await this._extensionManagement.getInstalled();
+			// An empty list is more likely a failure to read than a machine without extensions; forget nothing then.
+			if (installed.length > 0) {
+				this._extensionServers.forgetUninstalled(installed.map(e => e.identifier.id));
+			}
+		} catch (e) {
+			console.warn(`${LOG} could not check which extensions are installed`, e);
+		}
 	}
 
 	private _activateCollection(collection: IMcpCollectionContribution): void {
