@@ -14,6 +14,7 @@ import { PlanUsageSection } from './sections/planUsageSection.js';
 import { PluginsSection } from './sections/pluginsSection.js';
 import { RulesSection } from './sections/rulesSection.js';
 import { ToolsSection } from './sections/toolsSection.js';
+import { panelRect } from './settingsPanelLayout.js';
 import { ensureSettingsStyles } from './sidexSettingsStyles.js';
 
 export interface NavItem {
@@ -102,19 +103,8 @@ export class SidexSettingsPanel extends Disposable {
 		this._resizable = resizable;
 
 		const layoutResizable = () => {
-			if (this._isMaximized) {
-				resizable.style.cssText = `position:absolute;width:100%;height:100%;left:0;top:0;`;
-				return;
-			}
-			const cw = window.innerWidth;
-			const ch = window.innerHeight;
-			const titleBarOffset = 30;
-			const availableHeight = ch - titleBarOffset;
-			const width = Math.min(cw * 0.8, 1400, cw);
-			const height = Math.min(availableHeight * 0.8, 900, availableHeight);
-			const left = (cw - width) / 2;
-			const top = Math.max(titleBarOffset, (ch - height) / 2);
-			resizable.style.cssText = `position:absolute;width:${width}px;height:${height}px;left:${left}px;top:${top}px;`;
+			const r = panelRect(window.innerWidth, window.innerHeight, this._isMaximized);
+			resizable.style.cssText = `position:absolute;width:${r.width}px;height:${r.height}px;left:${r.left}px;top:${r.top}px;`;
 		};
 		this._layoutResizable = layoutResizable;
 		layoutResizable();
