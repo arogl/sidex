@@ -689,7 +689,9 @@ export class SidexSettingsPanel extends Disposable {
 		toolsWrapper.id = 'section-tools';
 		toolsWrapper.className = 'sidex-settings-scroll-section';
 		this._content.appendChild(toolsWrapper);
-		const toolsSec = new ToolsSection(this._getTauriInvoke());
+		// The Browser settings belong to the Plugins section's code but are shown here, above Auto-Run.
+		const pluginsSec = new PluginsSection(this._getTauriInvoke());
+		const toolsSec = new ToolsSection(this._getTauriInvoke(), container => pluginsSec.renderBrowserSection(container));
 		toolsSec.render(toolsWrapper);
 		this._sections.push(toolsSec);
 
@@ -698,7 +700,6 @@ export class SidexSettingsPanel extends Disposable {
 		pluginsWrapper.id = 'section-plugins';
 		pluginsWrapper.className = 'sidex-settings-scroll-section';
 		this._content.appendChild(pluginsWrapper);
-		const pluginsSec = new PluginsSection(this._getTauriInvoke());
 		pluginsSec.render(pluginsWrapper);
 		this._sections.push(pluginsSec);
 

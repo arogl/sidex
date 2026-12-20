@@ -13,7 +13,10 @@ export class ToolsSection implements SettingsSection {
 	private _container: HTMLElement | null = null;
 	private _invoke: TauriInvoke;
 
-	constructor(invoke: TauriInvoke) {
+	constructor(
+		invoke: TauriInvoke,
+		private readonly _renderAfterContext?: (container: HTMLElement) => void
+	) {
 		this._invoke = invoke;
 	}
 
@@ -26,6 +29,7 @@ export class ToolsSection implements SettingsSection {
 		container.appendChild(title);
 
 		this._renderContext(container);
+		this._renderAfterContext?.(container);
 		this._renderAutoRun(container);
 	}
 
