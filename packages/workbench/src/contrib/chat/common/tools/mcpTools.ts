@@ -181,6 +181,24 @@ export function staleWorkspaceServers(previous: readonly string[], current: read
 }
 
 /**
+ * Which servers a load has to (re)connect. A server whose configuration is what this session applied last time is
+ * left alone, whatever its state: restarting it would drop its running process, and a server the user switched off
+ * in Settings should stay off. A new server, or one whose configuration changed, is connected.
+ * `signature` is the configuration as it is handed to the desktop.
+ */
+export function planConnections(
+	servers: readonly { name: string; signature: string }[],
+	applied: ReadonlyMap<string, string>
+): { connect: string[]; keep: string[] } {
+	const connect: string[] = [];
+	const keep: string[] = [];
+	for (const { name, signature } of servers) {
+		(applied.get(name) === signature ? keep : connect).push(name);
+	}
+	return { connect, keep };
+}
+
+/**
  * On Windows `npx`, `uvx` and similar are `.cmd` shims, which a process cannot start by name without a shell,
  * so they run through `cmd /c`. A path or an `.exe` is started directly.
  */

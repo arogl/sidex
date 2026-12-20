@@ -50,6 +50,7 @@ import {
 	mergeServers,
 	parseMcpConfig,
 	parseStoredNames,
+	planConnections,
 	planToolRegistrations,
 	staleWorkspaceServers,
 	workspaceOnlyNames
@@ -84,6 +85,8 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 	private _running = false;
 	private _dirty = false;
 	private _loaded = false;
+	/** The configuration last handed to the desktop for each server, by name: only changed ones are reconnected. */
+	private readonly _applied = new Map<string, string>();
 
 	constructor(
 		@ILanguageModelToolsService private readonly _toolsService: ILanguageModelToolsService,
@@ -237,7 +240,34 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			provided.servers.map(s => s.name)
 		);
 
-		const connected = await Promise.all(servers.map(server => this._connect(server)));
+		for (const name of [...this._applied.keys()]) {
+			if (!servers.some(s => s.name === name)) {
+				this._applied.delete(name);
+			}
+		}
+		const signatures = servers.map(s => JSON.stringify(desktopMcpConfig(s, isWindows)));
+		const { keep } = planConnections(
+			servers.map((s, i) => ({ name: s.name, signature: signatures[i] })),
+			this._applied
+		);
+		const unchanged = new Set(keep);
+		const running = new Set(
+			(await invoke<{ name: string; connected: boolean }[]>('mcp_list_servers').catch(() => []))
+				.filter(s => s.connected)
+				.map(s => s.name)
+		);
+		const connected = await Promise.all(
+			servers.map(async (server, i) => {
+				if (unchanged.has(server.name)) {
+					return running.has(server.name);
+				}
+				const ok = await this._connect(server);
+				if (ok) {
+					this._applied.set(server.name, signatures[i]);
+				}
+				return ok;
+			})
+		);
 		const tools = await invoke<IMcpToolInfo[]>('mcp_list_tools').catch((e: unknown) => {
 			console.error(`${LOG} could not list tools`, e);
 			return [] as IMcpToolInfo[];
@@ -259,7 +289,9 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			const transport = isRemoteServer(server) ? server.type : 'stdio';
 			console.info(
 				`${LOG}   ${server.name} (${transport}): ` +
-					(connected[i] ? `connected, ${perServer.get(server.name) ?? 0} tool(s) registered` : 'not connected')
+					(connected[i]
+						? `${unchanged.has(server.name) ? 'unchanged, ' : ''}connected, ${perServer.get(server.name) ?? 0} tool(s) registered`
+						: 'not connected')
 			);
 		});
 		console.info(
