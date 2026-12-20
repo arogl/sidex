@@ -1,99 +1,98 @@
-import { Disposable, IDisposable } from '@sidex/base/common/lifecycle.js';
-import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
-import type { IWorkbenchContribution } from '../../../common/contributions.js';
-import { ILogService } from '@sidex/platform/log/common/log.js';
-import { ILanguageFeaturesService } from '@sidex/editor/common/services/languageFeatures.js';
-import { IModelService } from '@sidex/editor/common/services/model.js';
-import { IMarkerService, MarkerSeverity } from '@sidex/platform/markers/common/markers.js';
-import type { IMarkerData } from '@sidex/platform/markers/common/markers.js';
-import { IBulkEditService, ResourceTextEdit } from '@sidex/editor/browser/services/bulkEditService.js';
-import { IEditorService } from '../../../services/editor/common/editorService.js';
-import { IQuickInputService } from '@sidex/platform/quickinput/common/quickInput.js';
-import { ILanguageConfigurationService } from '@sidex/editor/common/languages/languageConfigurationRegistry.js';
-import type { LanguageConfiguration } from '@sidex/editor/common/languages/languageConfiguration.js';
-import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
-import { IStatusbarService, StatusbarAlignment } from '../../../services/statusbar/browser/statusbar.js';
-import type { IStatusbarEntryAccessor } from '../../../services/statusbar/browser/statusbar.js';
-import type { ITextModel } from '@sidex/editor/common/model.js';
-import type { Position } from '@sidex/editor/common/core/position.js';
 import type { CancellationToken as _CancellationToken } from '@sidex/base/common/cancellation.js';
+import { Disposable, IDisposable } from '@sidex/base/common/lifecycle.js';
+import { URI } from '@sidex/base/common/uri.js';
+import type { ICodeEditor } from '@sidex/editor/browser/editorBrowser.js';
+import { IBulkEditService, ResourceTextEdit } from '@sidex/editor/browser/services/bulkEditService.js';
+import { ICodeEditorService } from '@sidex/editor/browser/services/codeEditorService.js';
+import type { Position } from '@sidex/editor/common/core/position.js';
+import { Range } from '@sidex/editor/common/core/range.js';
+import type { LanguageSelector } from '@sidex/editor/common/languageSelector.js';
+import type { LanguageConfiguration } from '@sidex/editor/common/languages/languageConfiguration.js';
+import { ILanguageConfigurationService } from '@sidex/editor/common/languages/languageConfigurationRegistry.js';
 import type {
+	IColorPresentation as _IColorPresentation,
+	CodeActionList,
+	CodeLensList,
 	CompletionContext,
 	CompletionItem,
 	CompletionList,
-	Hover,
-	Location,
-	DocumentSymbol,
-	CodeActionList,
-	CodeLensList,
-	TextEdit,
-	SignatureHelpResult,
 	DocumentHighlight,
-	WorkspaceEdit,
-	Rejection,
-	RenameLocation,
+	DocumentSymbol,
 	FoldingRange,
+	Hover,
+	IColorInformation,
+	ILinksList,
 	InlayHintList,
 	IWorkspaceTextEdit,
-	ILinksList,
-	IColorInformation,
-	IColorPresentation as _IColorPresentation,
+	Location,
+	Rejection,
+	RenameLocation,
 	SelectionRange,
 	SemanticTokens,
-	SemanticTokensLegend
+	SemanticTokensLegend,
+	SignatureHelpResult,
+	TextEdit,
+	WorkspaceEdit
 } from '@sidex/editor/common/languages.js';
 import { CompletionItemKind, DocumentHighlightKind, SymbolKind } from '@sidex/editor/common/languages.js';
-import type { LanguageSelector } from '@sidex/editor/common/languageSelector.js';
-import { URI } from '@sidex/base/common/uri.js';
-import { Range } from '@sidex/editor/common/core/range.js';
+import type { ITextModel } from '@sidex/editor/common/model.js';
+import { ILanguageFeaturesService } from '@sidex/editor/common/services/languageFeatures.js';
+import { IModelService } from '@sidex/editor/common/services/model.js';
+import { CommandsRegistry, ICommandService } from '@sidex/platform/commands/common/commands.js';
+import { IFileDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
+import type {
+	DidUninstallExtensionEvent,
+	IGalleryExtension,
+	InstallExtensionResult
+} from '@sidex/platform/extensionManagement/common/extensionManagement.js';
+import { ExtensionIdentifier } from '@sidex/platform/extensions/common/extensions.js';
+import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
+import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
+import { ILogService } from '@sidex/platform/log/common/log.js';
+import type { IMarkerData } from '@sidex/platform/markers/common/markers.js';
+import { IMarkerService, MarkerSeverity } from '@sidex/platform/markers/common/markers.js';
+import { Severity as _Severity, INotificationService } from '@sidex/platform/notification/common/notification.js';
+import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
+import { IProgressService, ProgressLocation } from '@sidex/platform/progress/common/progress.js';
+import { IQuickInputService } from '@sidex/platform/quickinput/common/quickInput.js';
+import { Registry } from '@sidex/platform/registry/common/platform.js';
+import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
+import { listen } from '@tauri-apps/api/event';
+import { TreeView, TreeViewPane } from '../../../browser/parts/views/treeView.js';
+import type { IWorkbenchContribution } from '../../../common/contributions.js';
+import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
+import {
+	type ITreeItem as _ITreeItem,
+	type ITreeViewDataProvider as _ITreeViewDataProvider,
+	type ITreeViewDescriptor,
+	type IViewsRegistry,
+	Extensions as ViewExtensions
+} from '../../../common/views.js';
+import { IEditorService } from '../../../services/editor/common/editorService.js';
+import { IWorkbenchExtensionManagementService } from '../../../services/extensionManagement/common/extensionManagement.js';
+import { isRealExtensionHostEnabled } from '../../../services/extensions/browser/realExtensionHostFlag.js';
+import type { IStatusbarEntryAccessor } from '../../../services/statusbar/browser/statusbar.js';
+import { IStatusbarService, StatusbarAlignment } from '../../../services/statusbar/browser/statusbar.js';
+import { ITextFileService } from '../../../services/textfile/common/textfiles.js';
+import { IDebugService } from '../../debug/common/debug.js';
+import { ITerminalGroupService, ITerminalService } from '../../terminal/browser/terminal.js';
+import { IWebviewService } from '../../webview/browser/webview.js';
+import type { WebviewInput } from '../../webviewPanel/browser/webviewEditorInput.js';
+import { IWebviewWorkbenchService } from '../../webviewPanel/browser/webviewWorkbenchService.js';
+import { IWebviewViewService } from '../../webviewView/browser/webviewViewService.js';
 import {
 	bootstrapExtensionPlatform,
-	wasmSyncDocument,
+	type IExtensionManifestSummary,
+	type IExtensionPlatformBootstrap,
 	wasmCloseDocument,
-	wasmSyncWorkspaceFolders,
 	wasmProvideCompletionAll,
-	wasmProvideHoverAll,
 	wasmProvideDefinitionAll,
 	wasmProvideDocumentSymbolsAll,
 	wasmProvideFormattingAll,
-	type IExtensionPlatformBootstrap,
-	type IExtensionManifestSummary
+	wasmProvideHoverAll,
+	wasmSyncDocument,
+	wasmSyncWorkspaceFolders
 } from './extensionPlatformClient.js';
-import { listen } from '@tauri-apps/api/event';
-import { isRealExtensionHostEnabled } from '../../../services/extensions/browser/realExtensionHostFlag.js';
-import { ITerminalService, ITerminalGroupService } from '../../terminal/browser/terminal.js';
-import { INotificationService, Severity as _Severity } from '@sidex/platform/notification/common/notification.js';
-import { IProgressService, ProgressLocation } from '@sidex/platform/progress/common/progress.js';
-import { IOpenerService } from '@sidex/platform/opener/common/opener.js';
-import { IDebugService } from '../../debug/common/debug.js';
-import { IFileDialogService } from '@sidex/platform/dialogs/common/dialogs.js';
-import { ITextFileService } from '../../../services/textfile/common/textfiles.js';
-import { IWebviewWorkbenchService } from '../../webviewPanel/browser/webviewWorkbenchService.js';
-import type { WebviewInput } from '../../webviewPanel/browser/webviewEditorInput.js';
-import { IInstantiationService } from '@sidex/platform/instantiation/common/instantiation.js';
-import { Registry } from '@sidex/platform/registry/common/platform.js';
-import {
-	Extensions as ViewExtensions,
-	type IViewsRegistry,
-	type ITreeViewDescriptor,
-	type ITreeViewDataProvider as _ITreeViewDataProvider,
-	type ITreeItem as _ITreeItem
-} from '../../../common/views.js';
-import { TreeView, TreeViewPane } from '../../../browser/parts/views/treeView.js';
-import { SyncDescriptor } from '@sidex/platform/instantiation/common/descriptors.js';
-import { IWorkbenchExtensionManagementService } from '../../../services/extensionManagement/common/extensionManagement.js';
-import type {
-	DidUninstallExtensionEvent,
-	InstallExtensionResult,
-	IGalleryExtension
-} from '@sidex/platform/extensionManagement/common/extensionManagement.js';
-import { CommandsRegistry } from '@sidex/platform/commands/common/commands.js';
-import { ICommandService } from '@sidex/platform/commands/common/commands.js';
-import { IWebviewViewService } from '../../webviewView/browser/webviewViewService.js';
-import { ExtensionIdentifier } from '@sidex/platform/extensions/common/extensions.js';
-import { IWebviewService } from '../../webview/browser/webview.js';
-import { ICodeEditorService } from '@sidex/editor/browser/services/codeEditorService.js';
-import type { ICodeEditor } from '@sidex/editor/browser/editorBrowser.js';
 
 function modelToParams(model: ITextModel, position: Position) {
 	return {
@@ -213,6 +212,15 @@ class TauriExtensionHostContribution extends Disposable implements IWorkbenchCon
 		if ((globalThis as any).__SIDEX_TAURI__ !== true) {
 			return;
 		}
+		// The extension folder is removed from disk whichever host runs the extensions: the real extension host
+		// does not do it, so this must be registered before the early return below.
+		this._register(
+			this.extensionManagementService.onDidUninstallExtension(event => {
+				if (!event.error) {
+					this._removeUninstalledExtension(event);
+				}
+			})
+		);
 		if (isRealExtensionHostEnabled()) {
 			// ExtensionService runs extensions in VS Code's real extension host; starting host.cjs as well
 			// would activate every extension twice.
@@ -225,13 +233,6 @@ class TauriExtensionHostContribution extends Disposable implements IWorkbenchCon
 					if (result.local && !result.error) {
 						this._hotLoadInstalledExtension(result);
 					}
-				}
-			})
-		);
-		this._register(
-			this.extensionManagementService.onDidUninstallExtension(event => {
-				if (!event.error) {
-					this._removeUninstalledExtension(event);
 				}
 			})
 		);
