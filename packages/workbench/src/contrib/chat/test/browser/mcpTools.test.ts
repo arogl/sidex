@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseSavedKeys, savedInputKey, usesSecrets } from '../../common/tools/mcpInputs.js';
 import {
 	desktopMcpConfig,
 	fillServerInputs,
@@ -398,5 +399,43 @@ describe('mcp.json inputs', () => {
 			'{"inputs":[{"type":"promptString"},{"id":"a","type":"number"},{"id":"b","type":"pickString"}],"servers":{}}'
 		);
 		expect(problems).toHaveLength(3);
+	});
+});
+
+describe('inputs that are passwords', () => {
+	const text = `{
+		"inputs": [
+			{ "id": "key", "type": "promptString", "description": "k", "password": true },
+			{ "id": "region", "type": "promptString", "description": "r" }
+		],
+		"servers": {
+			"secret": { "command": "run", "env": { "K": "\${input:key}" } },
+			"plain": { "command": "run", "args": ["\${input:region}"] },
+			"none": { "command": "run" }
+		}
+	}`;
+
+	test('only a server that uses a password input is kept out of the saved list', () => {
+		const { servers } = parseMcpConfig(text);
+		const config = (name: string) => desktopMcpConfig(servers.find(s => s.name === name)!, false);
+		expect(config('secret').persist).toBe(false);
+		expect(config('plain').persist).toBeUndefined();
+		expect(config('none').persist).toBeUndefined();
+	});
+
+	test('knows which inputs are secrets', () => {
+		const { servers } = parseMcpConfig(text);
+		expect(usesSecrets(servers[0].inputs)).toBe(true);
+		expect(usesSecrets(servers[1].inputs)).toBe(false);
+		expect(usesSecrets(undefined)).toBe(false);
+	});
+
+	test('keys a saved password by server and input, and reads the key list back safely', () => {
+		expect(savedInputKey('a', 'k')).not.toBe(savedInputKey('b', 'k'));
+		expect(savedInputKey('a', 'k')).not.toBe(savedInputKey('a', 'j'));
+		expect(parseSavedKeys(JSON.stringify(['x', 'y']))).toEqual(['x', 'y']);
+		expect(parseSavedKeys(undefined)).toEqual([]);
+		expect(parseSavedKeys('not json')).toEqual([]);
+		expect(parseSavedKeys('{"a":1}')).toEqual([]);
 	});
 });

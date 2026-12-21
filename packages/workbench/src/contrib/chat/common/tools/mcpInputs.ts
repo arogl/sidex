@@ -71,3 +71,23 @@ export function inputIdsIn(values: readonly string[]): string[] {
 export function fillInputs(value: string, answers: ReadonlyMap<string, string>): string {
 	return value.replace(INPUT_VARIABLE, (whole, id: string) => answers.get(id) ?? whole);
 }
+
+/** Where a password the user typed for a server's input is kept in secret storage. */
+export function savedInputKey(server: string, inputId: string): string {
+	return `sidex.mcp.input|${server}|${inputId}`;
+}
+
+/** Whether any of the inputs is a password, so the server's configuration must not be written to disk. */
+export function usesSecrets(inputs: readonly IMcpInput[] | undefined): boolean {
+	return !!inputs?.some(input => input.password);
+}
+
+/** The key names stored beside the secrets, as JSON, so they can all be found and cleared again. */
+export function parseSavedKeys(raw: string | undefined): string[] {
+	try {
+		const value: unknown = raw ? JSON.parse(raw) : [];
+		return Array.isArray(value) ? value.filter((k): k is string => typeof k === 'string') : [];
+	} catch {
+		return [];
+	}
+}
