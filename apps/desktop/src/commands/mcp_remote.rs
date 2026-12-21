@@ -7,11 +7,13 @@
 //!
 //! Both return the raw JSON-RPC message for a request id; `mcp.rs` turns it into a response.
 
+use super::mcp_oauth::{discover, parse_challenge};
 use futures_util::StreamExt;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, WWW_AUTHENTICATE};
 use reqwest::{Client, Response, Url};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
@@ -180,16 +182,49 @@ fn send_error(name: &str, e: reqwest::Error) -> String {
     format!("Could not reach MCP server '{name}': {}", e.without_url())
 }
 
-/// A failed response as a message. A rejected login is the likeliest cause people can act on.
-async fn status_error(name: &str, response: Response) -> String {
+/// A failed response as a message. A rejected login is the likeliest cause people can act on. When the server
+/// asks for an OAuth sign-in, the message says where it signs in (the host only, never a query string).
+async fn status_error(name: &str, client: &Client, server: &Url, response: Response) -> String {
     let status = response.status();
+    let challenge = if status.as_u16() == 401 {
+        parse_challenge(
+            response
+                .headers()
+                .get_all(WWW_AUTHENTICATE)
+                .iter()
+                .filter_map(|v| v.to_str().ok()),
+        )
+    } else {
+        None
+    };
     let body = response.text().await.unwrap_or_default();
     let snippet: String = body.trim().chars().take(BODY_SNIPPET_CHARS).collect();
     let mut message = format!("MCP server '{name}' answered HTTP {status}");
-    if status.as_u16() == 401 || status.as_u16() == 403 {
+    if let Some(challenge) = challenge {
+        match discover(client, server, &challenge).await {
+            Ok(found) => {
+                let host = found
+                    .auth_server
+                    .authorization_endpoint
+                    .host_str()
+                    .unwrap_or("its authorization server");
+                let _ = write!(
+                    message,
+                    ". It signs in with OAuth at {host}, which SideX cannot do yet; \
+                     use credentials under \"headers\" for this server in mcp.json instead"
+                );
+            }
+            Err(e) => {
+                let _ = write!(
+                    message,
+                    ". It asks for an OAuth sign-in, but {e}; \
+                     use credentials under \"headers\" for this server in mcp.json instead"
+                );
+            }
+        }
+    } else if status.as_u16() == 401 || status.as_u16() == 403 {
         message.push_str(
-            ". It wants credentials: add them under \"headers\" for this server in mcp.json \
-             (signing in with OAuth is not supported yet)",
+            ". It wants credentials: add them under \"headers\" for this server in mcp.json",
         );
     }
     if !snippet.is_empty() {
@@ -286,7 +321,7 @@ impl HttpTransport {
         self.remember_session(&response);
         if !response.status().is_success() {
             self.rejected_status = Some(response.status().as_u16());
-            return Err(status_error(&self.name, response).await);
+            return Err(status_error(&self.name, &self.client, &self.url, response).await);
         }
         if content_type(&response).starts_with("text/event-stream") {
             let mut parser = SseParser::default();
@@ -340,7 +375,7 @@ impl HttpTransport {
         if response.status().is_success() {
             Ok(())
         } else {
-            Err(status_error(&name, response).await)
+            Err(status_error(&name, &self.client, &self.url, response).await)
         }
     }
 
@@ -364,6 +399,8 @@ type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Value>>>>;
 pub struct SseTransport {
     name: String,
     client: Client,
+    /// The address of the event stream, which is what a sign-in is looked up for.
+    url: Url,
     endpoint: Url,
     headers: HeaderMap,
     pending: Pending,
@@ -390,7 +427,7 @@ impl SseTransport {
             .await
             .map_err(|e| send_error(name, e))?;
         if !opened.status().is_success() {
-            return Err(status_error(name, opened).await);
+            return Err(status_error(name, &client, &url, opened).await);
         }
 
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
@@ -430,6 +467,7 @@ impl SseTransport {
         Ok(Self {
             name: name.to_string(),
             client,
+            url,
             endpoint,
             headers,
             pending,
@@ -463,7 +501,7 @@ impl SseTransport {
                 .await
                 .map_err(|e| send_error(&self.name, e))?;
             if !response.status().is_success() {
-                return Err(status_error(&self.name, response).await);
+                return Err(status_error(&self.name, &self.client, &self.url, response).await);
             }
             rx.await
                 .map_err(|_| format!("MCP server '{}' closed its event stream", self.name))
@@ -488,7 +526,7 @@ impl SseTransport {
         if response.status().is_success() {
             Ok(())
         } else {
-            Err(status_error(&self.name, response).await)
+            Err(status_error(&self.name, &self.client, &self.url, response).await)
         }
     }
 
