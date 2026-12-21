@@ -1155,6 +1155,7 @@ pub fn run() {
             commands::mcp_list_tools,
             commands::mcp_call_tool,
             commands::mcp_add_server,
+            commands::mcp_oauth_sign_in,
             commands::mcp_remove_server,
             commands::mcp_reload_config,
             // Hooks (lifecycle automation)

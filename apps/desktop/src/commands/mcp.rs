@@ -7,7 +7,9 @@ use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 use tokio::time::{timeout, Duration};
 
-use super::mcp_remote::{HttpTransport, SseTransport};
+use super::mcp_oauth::{discover, Challenge};
+use super::mcp_oauth_flow::{sign_in, TokenSet, SIGN_IN_TIMEOUT};
+use super::mcp_remote::{build_client, HttpTransport, SseTransport};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 /// `initialize` and `tools/list` wait on the server starting up, which includes a first-run package download
@@ -729,6 +731,8 @@ pub struct McpState {
     failed_output: Mutex<HashMap<String, Vec<String>>>,
     /// Held while the config is written, so saves run one at a time.
     save_lock: Mutex<()>,
+    /// The tokens each server's OAuth sign-in gave, kept in memory only for now.
+    oauth: Mutex<HashMap<String, TokenSet>>,
 }
 
 impl McpState {
@@ -744,6 +748,7 @@ impl McpState {
             config_path: Mutex::new(config_path),
             failed_output: Mutex::new(HashMap::new()),
             save_lock: Mutex::new(()),
+            oauth: Mutex::new(HashMap::new()),
         }
     }
 
@@ -1020,6 +1025,52 @@ pub async fn mcp_remove_server(
     drop(configs);
 
     state.save_config().await
+}
+
+/// What a sign-in gave, without the tokens: those stay in the desktop process.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInResult {
+    pub expires_in: Option<u64>,
+    pub scope: Option<String>,
+    pub has_refresh_token: bool,
+}
+
+/// Signs in to an `http` or `sse` server that uses OAuth: opens the browser at the server's sign-in page and waits
+/// for the user to finish. The tokens are kept in memory.
+#[tauri::command]
+pub async fn mcp_oauth_sign_in(
+    state: State<'_, McpState>,
+    server_name: String,
+) -> Result<SignInResult, String> {
+    let config = state
+        .configs
+        .lock()
+        .await
+        .iter()
+        .find(|c| c.name == server_name)
+        .cloned()
+        .ok_or_else(|| format!("Server '{server_name}' is not configured"))?;
+    if config.transport != "http" && config.transport != "sse" {
+        return Err(format!(
+            "Server '{server_name}' does not run over the network, so it has no sign-in"
+        ));
+    }
+    let server = reqwest::Url::parse(config.url.as_deref().unwrap_or_default())
+        .map_err(|_| format!("Server '{server_name}' has no valid url"))?;
+    let client = build_client(&server_name)?;
+    let discovery = discover(&client, &server, &Challenge::default()).await?;
+    let tokens = sign_in(&client, &server, &discovery, SIGN_IN_TIMEOUT, |url| {
+        open::that(url.as_str()).map_err(|e| e.to_string())
+    })
+    .await?;
+    let result = SignInResult {
+        expires_in: tokens.expires_in,
+        scope: tokens.scope.clone(),
+        has_refresh_token: tokens.refresh_token.is_some(),
+    };
+    state.oauth.lock().await.insert(server_name, tokens);
+    Ok(result)
 }
 
 #[tauri::command]
@@ -1743,6 +1794,7 @@ mod save_config_tests {
             config_path: Mutex::new(path.to_string_lossy().to_string()),
             failed_output: Mutex::new(HashMap::new()),
             save_lock: Mutex::new(()),
+            oauth: Mutex::new(HashMap::new()),
         };
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
@@ -1794,6 +1846,7 @@ mod save_config_tests {
             config_path: Mutex::new(path.to_string_lossy().to_string()),
             failed_output: Mutex::new(HashMap::new()),
             save_lock: Mutex::new(()),
+            oauth: Mutex::new(HashMap::new()),
         });
 
         let runtime = tokio::runtime::Builder::new_multi_thread()

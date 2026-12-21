@@ -149,7 +149,7 @@ fn parse_headers(name: &str, headers: &HashMap<String, String>) -> Result<Header
 
 /// A client that follows redirects only within one origin, so a header meant for one server is never sent to
 /// another.
-fn build_client(name: &str) -> Result<Client, String> {
+pub fn build_client(name: &str) -> Result<Client, String> {
     Client::builder()
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             let same_origin = attempt
