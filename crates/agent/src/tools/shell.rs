@@ -32,6 +32,18 @@ impl WindowsShell {
     }
 }
 
+#[cfg(any(windows, test))]
+impl WindowsShell {
+    /// The short name the shell goes by in a prompt: what the model is told it is running in.
+    fn short_name(&self) -> &'static str {
+        match self {
+            Self::Pwsh(_) => "pwsh",
+            Self::WindowsPowerShell(_) => "powershell",
+            Self::Cmd => "cmd",
+        }
+    }
+}
+
 /// A shell and the arguments that make it run one command line.
 #[cfg(any(windows, test))]
 #[derive(Debug, PartialEq, Eq)]
@@ -179,6 +191,18 @@ fn windows_shell_hint(shell: &WindowsShell) -> String {
     )
 }
 
+/// The shell the shell tool runs commands in, by its short name (`pwsh`, `powershell`, `cmd` on Windows, `sh` elsewhere).
+pub fn shell_name() -> &'static str {
+    #[cfg(windows)]
+    {
+        detect_windows_shell(&|name| std::env::var_os(name)).short_name()
+    }
+    #[cfg(not(windows))]
+    {
+        "sh"
+    }
+}
+
 /// Whether the shell tool runs commands in PowerShell here (for tests that have to pick their syntax).
 #[cfg(all(windows, test))]
 pub(crate) fn runs_in_powershell() -> bool {
@@ -309,6 +333,22 @@ pub fn run(args: &Args, ctx: &ToolContext) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_windows_shell_has_its_short_name() {
+        assert_eq!(WindowsShell::Pwsh("pwsh.exe".into()).short_name(), "pwsh");
+        assert_eq!(
+            WindowsShell::WindowsPowerShell("powershell.exe".into()).short_name(),
+            "powershell"
+        );
+        assert_eq!(WindowsShell::Cmd.short_name(), "cmd");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn commands_run_in_sh_off_windows() {
+        assert_eq!(shell_name(), "sh");
+    }
 
     #[test]
     fn truncate_utf8_respects_char_boundary() {
