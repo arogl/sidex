@@ -4,12 +4,15 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { type ParseError, parse } from '@sidex/base/common/json.js';
+import { fillInputs, type IMcpInput, inputIdsIn, parseInputDefinitions } from './mcpInputs.js';
 
 export interface IMcpStdioServer {
 	readonly name: string;
 	readonly command: string;
 	readonly args: readonly string[];
 	readonly env: Readonly<Record<string, string>>;
+	/** The `inputs` this server refers to as `${input:id}`; the user is asked for them before it starts. */
+	readonly inputs?: readonly IMcpInput[];
 }
 
 /** A server reached over the network: `http` is Streamable HTTP, `sse` the older HTTP+SSE transport. */
@@ -19,6 +22,7 @@ export interface IMcpRemoteServer {
 	readonly url: string;
 	/** Sent with every request, typically `Authorization`. */
 	readonly headers: Readonly<Record<string, string>>;
+	readonly inputs?: readonly IMcpInput[];
 }
 
 export type IMcpServer = IMcpStdioServer | IMcpRemoteServer;
@@ -77,6 +81,7 @@ export function parseMcpConfig(text: string, workspaceFolder?: string): IMcpConf
 		problems.push('mcp.json is not valid JSON.');
 		return { servers, problems };
 	}
+	const definitions = parseInputDefinitions(root['inputs'], problems);
 	const table = isRecord(root['servers']) ? root['servers'] : isRecord(root['mcpServers']) ? root['mcpServers'] : {};
 	for (const [name, raw] of Object.entries(table)) {
 		if (!isRecord(raw)) {
@@ -87,8 +92,9 @@ export function parseMcpConfig(text: string, workspaceFolder?: string): IMcpConf
 		const type = declared === 'streamable-http' || declared === 'streamableHttp' ? 'http' : declared;
 		if (type === 'http' || type === 'sse') {
 			const remote = parseRemote(name, type, raw, workspaceFolder, problems);
-			if (remote) {
-				servers.push(remote);
+			const complete = remote && withInputs(remote, definitions, problems);
+			if (complete) {
+				servers.push(complete);
 			}
 			continue;
 		}
@@ -111,7 +117,14 @@ export function parseMcpConfig(text: string, workspaceFolder?: string): IMcpConf
 				}
 			}
 		}
-		servers.push({ name, command: substitute(raw['command'], workspaceFolder), args, env });
+		const complete = withInputs(
+			{ name, command: substitute(raw['command'], workspaceFolder), args, env },
+			definitions,
+			problems
+		);
+		if (complete) {
+			servers.push(complete);
+		}
 	}
 	return { servers, problems };
 }
@@ -136,12 +149,43 @@ function parseRemote(
 			}
 		}
 	}
-	// A variable that is not filled in would be sent as it is, which fails in a way that is hard to trace.
-	if ([url, ...Object.values(headers)].some(value => value.includes('${input:'))) {
-		problems.push(`Server '${name}' uses \${input:...} variables, which SideX does not support yet.`);
-		return undefined;
-	}
 	return { name, type, url, headers };
+}
+
+/** The text a server is started with, where its `${input:...}` variables are found. */
+function launchText(server: IMcpServer): string[] {
+	return isRemoteServer(server)
+		? [server.url, ...Object.values(server.headers)]
+		: [server.command, ...server.args, ...Object.values(server.env)];
+}
+
+/** Attaches the inputs a server uses. A variable with no matching entry in `inputs` makes the server unusable. */
+function withInputs<T extends IMcpServer>(
+	server: T,
+	definitions: ReadonlyMap<string, IMcpInput>,
+	problems: string[]
+): T | undefined {
+	const used: IMcpInput[] = [];
+	for (const id of inputIdsIn(launchText(server))) {
+		const definition = definitions.get(id);
+		if (!definition) {
+			problems.push(`Server '${server.name}' uses \${input:${id}}, which 'inputs' does not define.`);
+			return undefined;
+		}
+		used.push(definition);
+	}
+	return used.length > 0 ? { ...server, inputs: used } : server;
+}
+
+/** The server with the user's answers put in. */
+export function fillServerInputs<T extends IMcpServer>(server: T, answers: ReadonlyMap<string, string>): T {
+	const fill = (value: string) => fillInputs(value, answers);
+	const fillAll = (table: Readonly<Record<string, string>>) =>
+		Object.fromEntries(Object.entries(table).map(([key, value]) => [key, fill(value)]));
+	if (isRemoteServer(server)) {
+		return { ...server, url: fill(server.url), headers: fillAll(server.headers) };
+	}
+	return { ...server, command: fill(server.command), args: server.args.map(fill), env: fillAll(server.env) };
 }
 
 /** Later lists win, so pass user servers first and workspace servers second. */
