@@ -88,7 +88,8 @@ Legend:
 - [x] Desktop MCP client waits long enough for a first `npx` download and for slow tool calls
 - [x] `http` and `sse` servers (`type: "http"` is Streamable HTTP, `type: "sse"` the older HTTP+SSE transport; a server with only a `url` is `http`, and one that rejects the first POST falls back to `sse`; `headers` are sent on every request; credentials go in `headers` since OAuth is not done; `${input:...}` entries are skipped with a message)
 - [x] MCP servers provided by extensions (`vscode.lm.registerMcpServerDefinitionProvider`): asked about once per server, then run by the desktop client like `mcp.json` servers; not yet for servers that sign in with OAuth, set a working directory or read an environment file
-- [ ] `inputs` variables and OAuth in `mcp.json`
+- [x] `inputs` variables in `mcp.json` (`${input:id}` in `command`, `args`, `env`, `url` and `headers`; `promptString` and `pickString`, with `password`; answers last for the session; a password typed is saved in plain text in the desktop's `mcp-servers.json`)
+- [ ] OAuth sign-in for HTTP and SSE servers in `mcp.json` (discovery, client registration, PKCE sign-in, token storage and refresh)
 - [x] Server stderr shown (an output button on stdio servers in Settings > Plugins; a server that failed to start keeps what it printed; failed tool calls include it)
 - [x] Paginated `tools/list` (follows `nextCursor`, at most 100 pages)
 - [x] Embedded resources and resource links in MCP tool results reach the model
