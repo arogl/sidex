@@ -13,6 +13,8 @@ export const IExtensionMcpServersService = createDecorator<IExtensionMcpServersS
 export interface IResolvedExtensionMcpServers {
 	/** The servers the user has allowed to run, named so they do not clash with each other or with `mcp.json`. */
 	readonly servers: IMcpServer[];
+	/** Which extension provides each of those servers, by server name. */
+	readonly origins: ReadonlyMap<string, string>;
 	readonly problems: string[];
 }
 
