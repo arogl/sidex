@@ -11,12 +11,16 @@ import { Disposable, DisposableStore } from '@sidex/base/common/lifecycle.js';
 import { isWindows } from '@sidex/base/common/platform.js';
 import { joinPath } from '@sidex/base/common/resources.js';
 import { URI } from '@sidex/base/common/uri.js';
-import { localize } from '@sidex/base/nls.js';
+import { localize, localize2 } from '@sidex/base/nls.js';
+import { Action2, registerAction2 } from '@sidex/platform/actions/common/actions.js';
+import { CommandsRegistry, ICommandService } from '@sidex/platform/commands/common/commands.js';
 import { ContextKeyExpr, IContextKeyService } from '@sidex/platform/contextkey/common/contextkey.js';
 import type { IMcpCollectionContribution } from '@sidex/platform/extensions/common/extensions.js';
 import { IFileService } from '@sidex/platform/files/common/files.js';
+import type { ServicesAccessor } from '@sidex/platform/instantiation/common/instantiation.js';
 import { ILogService } from '@sidex/platform/log/common/log.js';
 import { IQuickInputService } from '@sidex/platform/quickinput/common/quickInput.js';
+import { ISecretStorageService } from '@sidex/platform/secrets/common/secrets.js';
 import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
 import { IUserDataProfilesService } from '@sidex/platform/userDataProfile/common/userDataProfile.js';
 import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
@@ -38,7 +42,7 @@ import {
 	IToolInvocation,
 	IToolResult
 } from '../../common/tools/languageModelToolsService.js';
-import type { IMcpInput } from '../../common/tools/mcpInputs.js';
+import { type IMcpInput, parseSavedKeys, savedInputKey } from '../../common/tools/mcpInputs.js';
 import {
 	desktopMcpConfig,
 	fillServerInputs,
@@ -81,6 +85,25 @@ const _mcpExtensionPoint = extensionsRegistry.ExtensionsRegistry.registerExtensi
  * Servers are handed to the desktop store (`mcp-servers.json`). A server that came only from a workspace's
  * `mcp.json` is removed from it again once that workspace (or file entry) is gone, also after a restart.
  */
+const SAVED_INPUT_KEYS = 'sidex.mcp.savedInputKeys';
+const CLEAR_SAVED_INPUTS_COMMAND = '_sidex.mcp.clearSavedInputs';
+
+registerAction2(
+	class ClearSavedInputsAction extends Action2 {
+		constructor() {
+			super({
+				id: 'sidex.mcp.clearSavedInputs',
+				title: localize2('sidexMcpClearInputs', 'MCP: Clear Saved Inputs'),
+				f1: true
+			});
+		}
+
+		async run(accessor: ServicesAccessor): Promise<void> {
+			await accessor.get(ICommandService).executeCommand(CLEAR_SAVED_INPUTS_COMMAND);
+		}
+	}
+);
+
 class McpToolsContribution extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.sidex.mcpTools';
 
@@ -107,6 +130,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		@IExtensionService private readonly _extensionService: IExtensionService,
 		@IContextKeyService private readonly _contextKeyService: IContextKeyService,
 		@IQuickInputService private readonly _quickInputService: IQuickInputService,
+		@ISecretStorageService private readonly _secretStorage: ISecretStorageService,
 		@IWorkbenchExtensionManagementService private readonly _extensionManagement: IWorkbenchExtensionManagementService
 	) {
 		super();
@@ -130,6 +154,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			})
 		);
 		this._register(this._workspaceContextService.onDidChangeWorkspaceFolders(() => this._reload.schedule()));
+		this._register(CommandsRegistry.registerCommand(CLEAR_SAVED_INPUTS_COMMAND, () => this._clearSavedInputs()));
 		void this._load();
 		void this._forgetUninstalledExtensions();
 	}
@@ -221,14 +246,20 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			for (const input of server.inputs) {
 				const key = `${server.name}|${input.id}`;
 				let value = this._inputAnswers.get(key);
+				if (value === undefined && input.password) {
+					value = await this._savedPassword(server.name, input.id);
+				}
 				if (value === undefined) {
 					value = await this._ask(server.name, input);
 					if (value === undefined) {
 						cancelled = true;
 						break;
 					}
-					this._inputAnswers.set(key, value);
+					if (input.password) {
+						await this._savePassword(server.name, input.id, value);
+					}
 				}
+				this._inputAnswers.set(key, value);
 				answers.set(input.id, value);
 			}
 			if (cancelled) {
@@ -239,6 +270,41 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			ready.push(fillServerInputs(server, answers));
 		}
 		return ready;
+	}
+
+	private async _savedPassword(server: string, id: string): Promise<string | undefined> {
+		try {
+			return (await this._secretStorage.get(savedInputKey(server, id))) || undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	/** A typed password goes to the secret storage (the OS keyring), not to any file of ours. */
+	private async _savePassword(server: string, id: string, value: string): Promise<void> {
+		const key = savedInputKey(server, id);
+		try {
+			await this._secretStorage.set(key, value);
+			const keys = new Set(parseSavedKeys(this._storageService.get(SAVED_INPUT_KEYS, StorageScope.APPLICATION)));
+			keys.add(key);
+			this._storageService.store(
+				SAVED_INPUT_KEYS,
+				JSON.stringify([...keys]),
+				StorageScope.APPLICATION,
+				StorageTarget.MACHINE
+			);
+		} catch (e) {
+			console.warn(`${LOG} could not save the password for '${server}'`, e);
+		}
+	}
+
+	/** Forgets every saved password and the answers of this session, so the next load asks again. */
+	private async _clearSavedInputs(): Promise<void> {
+		const keys = parseSavedKeys(this._storageService.get(SAVED_INPUT_KEYS, StorageScope.APPLICATION));
+		await Promise.all(keys.map(key => this._secretStorage.delete(key).catch(() => undefined)));
+		this._storageService.remove(SAVED_INPUT_KEYS, StorageScope.APPLICATION);
+		this._inputAnswers.clear();
+		await this._load();
 	}
 
 	private async _ask(server: string, input: IMcpInput): Promise<string | undefined> {

@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { type ParseError, parse } from '@sidex/base/common/json.js';
-import { fillInputs, type IMcpInput, inputIdsIn, parseInputDefinitions } from './mcpInputs.js';
+import { fillInputs, type IMcpInput, inputIdsIn, parseInputDefinitions, usesSecrets } from './mcpInputs.js';
 
 export interface IMcpStdioServer {
 	readonly name: string;
@@ -289,6 +289,12 @@ export interface IDesktopMcpConfig {
 	readonly transport: 'stdio' | 'http' | 'sse';
 	readonly url?: string;
 	readonly headers?: Record<string, string>;
+	/** False when the configuration holds a typed password: the desktop keeps it in memory and never saves it. */
+	readonly persist?: boolean;
+}
+
+function persistFlag(server: IMcpServer): { persist?: false } {
+	return usesSecrets(server.inputs) ? { persist: false } : {};
 }
 
 export function desktopMcpConfig(server: IMcpServer, isWindows: boolean): IDesktopMcpConfig {
@@ -300,11 +306,12 @@ export function desktopMcpConfig(server: IMcpServer, isWindows: boolean): IDeskt
 			env: {},
 			transport: server.type,
 			url: server.url,
-			headers: { ...server.headers }
+			headers: { ...server.headers },
+			...persistFlag(server)
 		};
 	}
 	const { command, args } = stdioInvocation(server, isWindows);
-	return { name: server.name, command, args, env: { ...server.env }, transport: 'stdio' };
+	return { name: server.name, command, args, env: { ...server.env }, transport: 'stdio', ...persistFlag(server) };
 }
 
 const MAX_TOOL_ID = 64;

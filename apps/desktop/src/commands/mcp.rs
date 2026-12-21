@@ -174,6 +174,19 @@ pub struct McpServerConfig {
     /// Sent with every request to an http or sse server, for credentials such as `Authorization`.
     #[serde(default)]
     pub headers: HashMap<String, String>,
+    /// Whether the config is written to `mcp-servers.json`. A server whose configuration holds a value the user
+    /// typed as a password is only kept in memory; the webview adds it again each time it loads `mcp.json`.
+    #[serde(default = "default_persist")]
+    pub persist: bool,
+}
+
+fn default_persist() -> bool {
+    true
+}
+
+/// The configs that go into `mcp-servers.json`: those that may be written to disk.
+fn persisted(configs: &[McpServerConfig]) -> Vec<&McpServerConfig> {
+    configs.iter().filter(|c| c.persist).collect()
 }
 
 fn default_transport() -> String {
@@ -752,7 +765,16 @@ impl McpState {
         let configs: Vec<McpServerConfig> =
             serde_json::from_str(&contents).map_err(|e| format!("Invalid config JSON: {e}"))?;
 
-        *self.configs.lock().await = configs;
+        let mut current = self.configs.lock().await;
+        // A config that was never saved (it holds a typed password) is not in the file, so reading the file must
+        // not drop it.
+        let kept: Vec<McpServerConfig> = current
+            .iter()
+            .filter(|c| !c.persist && !configs.iter().any(|saved| saved.name == c.name))
+            .cloned()
+            .collect();
+        *current = configs;
+        current.extend(kept);
         Ok(())
     }
 
@@ -764,7 +786,7 @@ impl McpState {
         let path = self.config_path.lock().await.clone();
         let json = {
             let configs = self.configs.lock().await;
-            serde_json::to_string_pretty(&*configs)
+            serde_json::to_string_pretty(&persisted(&configs))
                 .map_err(|e| format!("Failed to serialize config: {e}"))?
         };
 
@@ -1195,6 +1217,7 @@ mod remote_tests {
                 .iter()
                 .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
                 .collect(),
+            persist: true,
         }
     }
 
@@ -1552,6 +1575,7 @@ mod failure_context_tests {
             transport: "stdio".to_string(),
             url: None,
             headers: HashMap::new(),
+            persist: true,
         };
         let io = StdioIo::spawn(&config).await.unwrap();
         let conn = McpConnection::with_transport(&config, Transport::Stdio(io));
@@ -1640,6 +1664,66 @@ mod save_config_tests {
 
     fn config(name: &str) -> McpServerConfig {
         serde_json::from_value(serde_json::json!({ "name": name, "command": "x" })).unwrap()
+    }
+
+    #[test]
+    fn a_config_is_saved_unless_it_says_otherwise() {
+        let saved = config("saved");
+        assert!(saved.persist, "persist defaults to true");
+        let mut secret = config("secret");
+        secret.persist = false;
+        let all = [saved, secret];
+        let names: Vec<&str> = persisted(&all).iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["saved"]);
+    }
+
+    #[test]
+    fn a_config_kept_only_in_memory_never_reaches_the_file_and_survives_a_reload() {
+        let dir =
+            std::env::temp_dir().join(format!("sidex-mcp-persist-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mcp-servers.json");
+        let state = McpState {
+            servers: Mutex::new(HashMap::new()),
+            configs: Mutex::new(Vec::new()),
+            config_path: Mutex::new(path.to_string_lossy().to_string()),
+            failed_output: Mutex::new(HashMap::new()),
+            save_lock: Mutex::new(()),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let mut secret = config("secret");
+            secret
+                .env
+                .insert("API_KEY".to_string(), "hunter2".to_string());
+            secret.persist = false;
+            state.configs.lock().await.extend([config("plain"), secret]);
+            state.save_config().await.unwrap();
+            let written = std::fs::read_to_string(&path).unwrap();
+            assert!(written.contains("plain"));
+            assert!(
+                !written.contains("hunter2"),
+                "a typed password must not be written: {written}"
+            );
+            assert!(!written.contains("secret"));
+
+            state.load_config().await.unwrap();
+            let names: Vec<String> = state
+                .configs
+                .lock()
+                .await
+                .iter()
+                .map(|c| c.name.clone())
+                .collect();
+            assert_eq!(
+                names,
+                ["plain", "secret"],
+                "reading the file must not drop the in-memory config"
+            );
+        });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Several servers are added at once when a workspace loads or an extension registers a collection, and every
