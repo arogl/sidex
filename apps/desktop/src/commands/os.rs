@@ -10,6 +10,8 @@ pub struct OsInfo {
     pub hostname: String,
     pub homedir: String,
     pub tmpdir: String,
+    /// The shell the agent's shell tool runs commands in (`pwsh`, `powershell`, `cmd` or `sh`).
+    pub shell: String,
 }
 
 #[tauri::command]
@@ -26,6 +28,7 @@ pub fn get_os_info() -> OsInfo {
             |p| p.to_string_lossy().to_string(),
         ),
         tmpdir: env::temp_dir().to_string_lossy().to_string(),
+        shell: sidex_agent::tools::shell::shell_name().to_string(),
     }
 }
 

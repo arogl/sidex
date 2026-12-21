@@ -1602,7 +1602,7 @@ export class SidexChatService extends Disposable implements ISidexChatService {
 			user_info: {
 				os: this._osInfo?.platform || 'unknown',
 				arch: this._osInfo?.arch || 'unknown',
-				shell: this._osInfo?.shell || 'zsh',
+				shell: this._osInfo?.shell || 'sh',
 				workspace_path: ctx.cwd,
 				is_git_repo: this._sessionGitStatus ? true : false,
 				date: new Date().toLocaleDateString('en-US', {
@@ -3187,9 +3187,10 @@ ${prompt}`,
 		}
 		invoke('get_os_info')
 			.then((info: unknown) => {
-				const os = info as { platform?: string; arch?: string; hostname?: string };
+				const os = info as { platform?: string; arch?: string; hostname?: string; shell?: string };
 				if (os) {
-					const shell = os.platform === 'windows' ? 'powershell' : 'zsh';
+					// the shell the agent's shell tool really runs commands in, as the desktop found it
+					const shell = os.shell || (os.platform === 'windows' ? 'powershell' : 'sh');
 					// Format like Cursor: "darwin 25.4.0" or "win32 10.0.22000"
 					const platformStr =
 						os.platform === 'macos'
