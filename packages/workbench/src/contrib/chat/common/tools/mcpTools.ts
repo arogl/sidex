@@ -174,6 +174,30 @@ export function workspaceOnlyNames(
 	return [...new Set(workspace.map(s => s.name).filter(name => !owned.has(name)))];
 }
 
+/** Where each server comes from, by name: the user's `mcp.json`, a workspace `mcp.json`, or an extension (its id). */
+export function serverOrigins(
+	user: readonly { name: string }[],
+	workspace: readonly { name: string }[],
+	provided: ReadonlyMap<string, string>
+): Map<string, string> {
+	const origins = new Map<string, string>();
+	for (const name of provided.keys()) {
+		origins.set(name, `extension ${provided.get(name)}`);
+	}
+	for (const s of workspace) {
+		origins.set(s.name, 'workspace mcp.json');
+	}
+	for (const s of user) {
+		origins.set(s.name, 'mcp.json');
+	}
+	return origins;
+}
+
+/** The heading the tool picker shows a server's tools under: its name and where it comes from. */
+export function serverGroupLabel(server: string, origin: string | undefined): string {
+	return origin ? `${server} (${origin})` : server;
+}
+
 /** Servers an earlier run took from a workspace that the configuration no longer asks for. */
 export function staleWorkspaceServers(previous: readonly string[], current: readonly { name: string }[]): string[] {
 	const wanted = new Set(current.map(s => s.name));

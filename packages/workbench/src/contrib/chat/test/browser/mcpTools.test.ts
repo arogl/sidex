@@ -13,6 +13,8 @@ import {
 	parseStoredNames,
 	planConnections,
 	planToolRegistrations,
+	serverGroupLabel,
+	serverOrigins,
 	staleWorkspaceServers,
 	stdioInvocation,
 	workspaceOnlyNames
@@ -320,5 +322,24 @@ describe('planConnections', () => {
 			['b', 'old']
 		]);
 		expect(planConnections(servers, applied)).toEqual({ connect: ['b', 'c'], keep: ['a'] });
+	});
+});
+
+describe('serverOrigins and serverGroupLabel', () => {
+	test('says where each server comes from, the user file first', () => {
+		const origins = serverOrigins(
+			[{ name: 'both' }, { name: 'mine' }],
+			[{ name: 'both' }, { name: 'proj' }],
+			new Map([['ext-server', 'pub.ext']])
+		);
+		expect(origins.get('mine')).toBe('mcp.json');
+		expect(origins.get('both')).toBe('mcp.json');
+		expect(origins.get('proj')).toBe('workspace mcp.json');
+		expect(origins.get('ext-server')).toBe('extension pub.ext');
+	});
+
+	test('labels a server with its origin, or by name alone when unknown', () => {
+		expect(serverGroupLabel('fs', 'mcp.json')).toBe('fs (mcp.json)');
+		expect(serverGroupLabel('fs', undefined)).toBe('fs');
 	});
 });

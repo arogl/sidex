@@ -111,6 +111,7 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 			);
 		const { planned, problems } = planExtensionServers(entries, reservedNames);
 		const servers = [];
+		const origins = new Map<string, string>();
 		for (const { server, source } of planned) {
 			if (!(await this._isAllowed(source, describeLaunch(server)))) {
 				problems.push(`${source.extensionId}: '${source.label}' was not allowed to run.`);
@@ -118,6 +119,7 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 			}
 			if (!source.prepare) {
 				servers.push(server);
+				origins.set(server.name, source.extensionId);
 				continue;
 			}
 			try {
@@ -125,6 +127,7 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 				problems.push(...converted.problems.map(p => `${source.extensionId}: ${p}`));
 				if (converted.server) {
 					servers.push(converted.server);
+					origins.set(converted.server.name, source.extensionId);
 				}
 			} catch (e) {
 				problems.push(
@@ -132,7 +135,7 @@ export class ExtensionMcpServersService extends Disposable implements IExtension
 				);
 			}
 		}
-		return { servers, problems };
+		return { servers, origins, problems };
 	}
 
 	private _trusted(): Set<string> {

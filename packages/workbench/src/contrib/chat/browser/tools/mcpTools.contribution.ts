@@ -52,6 +52,8 @@ import {
 	parseStoredNames,
 	planConnections,
 	planToolRegistrations,
+	serverGroupLabel,
+	serverOrigins,
 	staleWorkspaceServers,
 	workspaceOnlyNames
 } from '../../common/tools/mcpTools.js';
@@ -85,6 +87,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 	private _running = false;
 	private _dirty = false;
 	private _loaded = false;
+	private _origins: ReadonlyMap<string, string> = new Map();
 	/** The configuration last handed to the desktop for each server, by name: only changed ones are reconnected. */
 	private readonly _applied = new Map<string, string>();
 
@@ -226,6 +229,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			console.warn(`${LOG} ${problem}`);
 		}
 		const servers = [...fileServers, ...provided.servers];
+		this._origins = serverOrigins(user, workspace, provided.origins);
 
 		const reloading = this._loaded;
 		this._loaded = true;
@@ -378,7 +382,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			modelDescription: tool.description || `${tool.name} (from the MCP server ${tool.server})`,
 			source: {
 				type: 'mcp',
-				label: tool.server,
+				label: serverGroupLabel(tool.server, this._origins.get(tool.server)),
 				serverLabel: tool.server,
 				instructions: undefined,
 				collectionId: 'sidex.mcp',
