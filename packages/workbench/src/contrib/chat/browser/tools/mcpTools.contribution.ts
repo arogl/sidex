@@ -16,6 +16,7 @@ import { ContextKeyExpr, IContextKeyService } from '@sidex/platform/contextkey/c
 import type { IMcpCollectionContribution } from '@sidex/platform/extensions/common/extensions.js';
 import { IFileService } from '@sidex/platform/files/common/files.js';
 import { ILogService } from '@sidex/platform/log/common/log.js';
+import { IQuickInputService } from '@sidex/platform/quickinput/common/quickInput.js';
 import { IStorageService, StorageScope, StorageTarget } from '@sidex/platform/storage/common/storage.js';
 import { IUserDataProfilesService } from '@sidex/platform/userDataProfile/common/userDataProfile.js';
 import { IWorkspaceContextService } from '@sidex/platform/workspace/common/workspace.js';
@@ -37,8 +38,10 @@ import {
 	IToolInvocation,
 	IToolResult
 } from '../../common/tools/languageModelToolsService.js';
+import type { IMcpInput } from '../../common/tools/mcpInputs.js';
 import {
 	desktopMcpConfig,
+	fillServerInputs,
 	formatMcpResult,
 	IMcpServer,
 	IMcpToolInfo,
@@ -87,6 +90,8 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 	private _running = false;
 	private _dirty = false;
 	private _loaded = false;
+	/** What the user typed for each server's inputs this session, by `server|input id`; not saved anywhere. */
+	private readonly _inputAnswers = new Map<string, string>();
 	private _origins: ReadonlyMap<string, string> = new Map();
 	/** The configuration last handed to the desktop for each server, by name: only changed ones are reconnected. */
 	private readonly _applied = new Map<string, string>();
@@ -101,6 +106,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		@IExtensionMcpServersService private readonly _extensionServers: IExtensionMcpServersService,
 		@IExtensionService private readonly _extensionService: IExtensionService,
 		@IContextKeyService private readonly _contextKeyService: IContextKeyService,
+		@IQuickInputService private readonly _quickInputService: IQuickInputService,
 		@IWorkbenchExtensionManagementService private readonly _extensionManagement: IWorkbenchExtensionManagementService
 	) {
 		super();
@@ -199,6 +205,60 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 		return servers;
 	}
 
+	/**
+	 * Asks for the `${input:...}` values the servers use and puts them in. An answer is remembered for the session,
+	 * so a reload does not ask again. A server whose question is cancelled is left out this time.
+	 */
+	private async _withInputsFilled(servers: IMcpServer[]): Promise<IMcpServer[]> {
+		const ready: IMcpServer[] = [];
+		for (const server of servers) {
+			if (!server.inputs?.length) {
+				ready.push(server);
+				continue;
+			}
+			const answers = new Map<string, string>();
+			let cancelled = false;
+			for (const input of server.inputs) {
+				const key = `${server.name}|${input.id}`;
+				let value = this._inputAnswers.get(key);
+				if (value === undefined) {
+					value = await this._ask(server.name, input);
+					if (value === undefined) {
+						cancelled = true;
+						break;
+					}
+					this._inputAnswers.set(key, value);
+				}
+				answers.set(input.id, value);
+			}
+			if (cancelled) {
+				this._logService.warn(`${LOG} '${server.name}' was left out: its input was not answered.`);
+				console.warn(`${LOG} '${server.name}' was left out: its input was not answered.`);
+				continue;
+			}
+			ready.push(fillServerInputs(server, answers));
+		}
+		return ready;
+	}
+
+	private async _ask(server: string, input: IMcpInput): Promise<string | undefined> {
+		const title = localize('sidexMcpInputTitle', "MCP server '{0}'", server);
+		if (input.type === 'pickString') {
+			const picked = await this._quickInputService.pick(
+				input.options.map(label => ({ label, picked: label === input.default })),
+				{ title, placeHolder: input.description }
+			);
+			return picked?.label;
+		}
+		return this._quickInputService.input({
+			title,
+			prompt: input.description,
+			password: input.password,
+			value: input.default,
+			ignoreFocusLost: true
+		});
+	}
+
 	private async _load(): Promise<void> {
 		if (this._running) {
 			this._dirty = true;
@@ -228,7 +288,7 @@ class McpToolsContribution extends Disposable implements IWorkbenchContribution 
 			this._logService.warn(`${LOG} ${problem}`);
 			console.warn(`${LOG} ${problem}`);
 		}
-		const servers = [...fileServers, ...provided.servers];
+		const servers = await this._withInputsFilled([...fileServers, ...provided.servers]);
 		this._origins = serverOrigins(user, workspace, provided.origins);
 
 		const reloading = this._loaded;

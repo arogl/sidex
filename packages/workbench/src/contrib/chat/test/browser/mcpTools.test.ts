@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
 	desktopMcpConfig,
+	fillServerInputs,
 	formatMcpResult,
 	isRemoteServer,
 	mcpInputSchema,
@@ -57,7 +58,7 @@ describe('parseMcpConfig', () => {
 			`{"servers":{
 				"bad":{"type":"http","url":"ftp://x"},
 				"none":{"type":"sse"},
-				"inputs":{"url":"https://x/mcp","headers":{"Authorization":"Bearer \${input:token}"}},
+				"undefined-input":{"url":"https://x/mcp","headers":{"Authorization":"Bearer \${input:token}"}},
 				"odd":{"type":"carrier-pigeon","command":"x"},
 				"n":{"type":"stdio"},
 				"s":"oops"}}`
@@ -66,7 +67,7 @@ describe('parseMcpConfig', () => {
 		expect(problems).toEqual([
 			"Server 'bad' needs an http or https url.",
 			"Server 'none' needs an http or https url.",
-			"Server 'inputs' uses ${input:...} variables, which SideX does not support yet.",
+			"Server 'undefined-input' uses ${input:token}, which 'inputs' does not define.",
 			"Server 'odd' uses the unknown transport 'carrier-pigeon'; use stdio, http or sse.",
 			"Server 'n' has no command.",
 			"Server 's' is not an object."
@@ -341,5 +342,61 @@ describe('serverOrigins and serverGroupLabel', () => {
 	test('labels a server with its origin, or by name alone when unknown', () => {
 		expect(serverGroupLabel('fs', 'mcp.json')).toBe('fs (mcp.json)');
 		expect(serverGroupLabel('fs', undefined)).toBe('fs');
+	});
+});
+
+describe('mcp.json inputs', () => {
+	const config = `{
+		"inputs": [
+			{ "id": "key", "type": "promptString", "description": "API key", "password": true },
+			{ "id": "region", "type": "pickString", "description": "Region", "options": ["eu", "us"], "default": "eu" }
+		],
+		"servers": {
+			"local": { "command": "run", "args": ["--region", "\${input:region}"], "env": { "API_KEY": "\${input:key}" } },
+			"remote": { "type": "http", "url": "https://x.test/\${input:region}", "headers": { "Authorization": "Bearer \${input:key}" } },
+			"plain": { "command": "run" }
+		}
+	}`;
+
+	test('attaches the inputs each server uses, and none to a server that uses none', () => {
+		const { servers, problems } = parseMcpConfig(config);
+		expect(problems).toEqual([]);
+		const byName = Object.fromEntries(servers.map(s => [s.name, s]));
+		expect(byName['local'].inputs?.map(i => i.id)).toEqual(['region', 'key']);
+		expect(byName['remote'].inputs?.map(i => i.id)).toEqual(['region', 'key']);
+		expect(byName['plain'].inputs).toBeUndefined();
+		expect(byName['local'].inputs?.[1]).toMatchObject({ password: true, type: 'promptString' });
+		expect(byName['local'].inputs?.[0]).toMatchObject({ options: ['eu', 'us'], default: 'eu' });
+	});
+
+	test('puts the answers into the command, arguments, environment, url and headers', () => {
+		const { servers } = parseMcpConfig(config);
+		const answers = new Map([
+			['key', 'secret'],
+			['region', 'us']
+		]);
+		const local = fillServerInputs(servers[0], answers);
+		expect(local).toMatchObject({ args: ['--region', 'us'], env: { API_KEY: 'secret' } });
+		const remote = fillServerInputs(servers[1], answers);
+		expect(remote).toMatchObject({ url: 'https://x.test/us', headers: { Authorization: 'Bearer secret' } });
+	});
+
+	test('leaves a variable alone when there is no answer for it', () => {
+		const { servers } = parseMcpConfig(config);
+		const local = fillServerInputs(servers[0], new Map([['region', 'eu']]));
+		expect(local).toMatchObject({ env: { API_KEY: '${input:key}' } });
+	});
+
+	test('skips a server that uses an input nothing defines, and reports it', () => {
+		const { servers, problems } = parseMcpConfig('{"servers":{"a":{"command":"x","args":["${input:nope}"]}}}');
+		expect(servers).toEqual([]);
+		expect(problems.join(' ')).toContain("'inputs' does not define");
+	});
+
+	test('reports unusable input definitions', () => {
+		const { problems } = parseMcpConfig(
+			'{"inputs":[{"type":"promptString"},{"id":"a","type":"number"},{"id":"b","type":"pickString"}],"servers":{}}'
+		);
+		expect(problems).toHaveLength(3);
 	});
 });
