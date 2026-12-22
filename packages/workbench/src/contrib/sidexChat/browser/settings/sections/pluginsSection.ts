@@ -11,7 +11,10 @@ import {
 	errorMessage,
 	formatServerOutput,
 	type IMcpServerRow,
+	isRemoteTransport,
+	isSignedIn,
 	newServerConfig,
+	oauthAction,
 	toServerRows
 } from './mcpServerList.js';
 
@@ -24,6 +27,8 @@ export class PluginsSection implements SettingsSection {
 	private _addFormVisible = false;
 	/** Why the last connect or add of a server failed, shown under its name until the next try. */
 	private readonly _errors = new Map<string, string>();
+	/** Servers whose sign-in is open in the browser. */
+	private readonly _signingIn = new Set<string>();
 	private _formErrorEl: HTMLElement | null = null;
 
 	constructor(invoke: TauriInvoke) {
@@ -116,12 +121,65 @@ export class PluginsSection implements SettingsSection {
 		let servers: IMcpServerRow[] = [];
 		if (this._invoke) {
 			try {
-				servers = toServerRows(await this._invoke('mcp_list_servers'));
+				servers = await this._withSignInState(toServerRows(await this._invoke('mcp_list_servers')));
 			} catch (error) {
 				console.warn('[sidex-mcp] could not list servers', error);
 			}
 		}
 		this._renderServerList(servers);
+	}
+
+	/** Marks which servers that run over the network have a saved sign-in. */
+	private async _withSignInState(servers: IMcpServerRow[]): Promise<IMcpServerRow[]> {
+		const invoke = this._invoke;
+		if (!invoke) {
+			return servers;
+		}
+		return Promise.all(
+			servers.map(async server => {
+				if (!isRemoteTransport(server.transport)) {
+					return server;
+				}
+				try {
+					return { ...server, signedIn: isSignedIn(await invoke('mcp_oauth_status', { serverName: server.name })) };
+				} catch {
+					return { ...server, signedIn: false };
+				}
+			})
+		);
+	}
+
+	/** Opens the browser to sign in to a server, then connects it with the new sign-in. */
+	private _signIn(name: string): void {
+		const invoke = this._invoke;
+		if (!invoke || this._signingIn.has(name)) {
+			return;
+		}
+		this._signingIn.add(name);
+		this._errors.delete(name);
+		void this._refreshServers();
+		invoke('mcp_oauth_sign_in', { serverName: name })
+			.then(() => invoke('mcp_connect', { serverName: name }))
+			.catch(error => this._errors.set(name, errorMessage(error)))
+			.finally(() => {
+				this._signingIn.delete(name);
+				this._announceChange();
+				void this._refreshServers();
+			});
+	}
+
+	private _signOut(name: string): void {
+		const invoke = this._invoke;
+		if (!invoke) {
+			return;
+		}
+		this._errors.delete(name);
+		invoke('mcp_oauth_sign_out', { serverName: name })
+			.catch(error => this._errors.set(name, errorMessage(error)))
+			.finally(() => {
+				this._announceChange();
+				void this._refreshServers();
+			});
 	}
 
 	private _renderServerList(servers: IMcpServerRow[]): void {
@@ -158,10 +216,12 @@ export class PluginsSection implements SettingsSection {
 			const toolsEl = document.createElement('div');
 			toolsEl.className = 'sidex-settings-row-description';
 			const failure = this._errors.get(server.name);
-			toolsEl.textContent = failure
-				? failure
-				: `${server.toolCount} tool${server.toolCount !== 1 ? 's' : ''} · ${server.status} · ${server.transport}`;
-			if (failure) {
+			toolsEl.textContent = this._signingIn.has(server.name)
+				? 'Waiting for you to finish signing in in the browser…'
+				: failure
+					? failure
+					: `${server.toolCount} tool${server.toolCount !== 1 ? 's' : ''} · ${server.status} · ${server.transport}${server.signedIn ? ' · signed in' : ''}`;
+			if (failure && !this._signingIn.has(server.name)) {
 				toolsEl.style.color = 'var(--vscode-errorForeground)';
 			}
 			info.appendChild(toolsEl);
@@ -199,6 +259,21 @@ export class PluginsSection implements SettingsSection {
 					);
 				});
 				action.appendChild(outputBtn);
+			}
+
+			const signInAction = this._signingIn.has(server.name) ? undefined : oauthAction(server, failure);
+			if (signInAction) {
+				const signInBtn = document.createElement('span');
+				signInBtn.style.cssText = 'cursor:pointer;font-size:12px;color:var(--vscode-textLink-foreground);';
+				signInBtn.textContent = signInAction === 'sign-in' ? 'Sign in' : 'Sign out';
+				signInBtn.title =
+					signInAction === 'sign-in'
+						? 'Open the browser to sign in to this server'
+						: 'Forget the sign-in and disconnect this server';
+				signInBtn.addEventListener('click', () =>
+					signInAction === 'sign-in' ? this._signIn(server.name) : this._signOut(server.name)
+				);
+				action.appendChild(signInBtn);
 			}
 
 			const toggle = document.createElement('div');

@@ -1157,6 +1157,50 @@ pub async fn mcp_oauth_sign_in(
     Ok(result)
 }
 
+/// Whether a server has a sign-in, for the Settings screen.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OAuthStatus {
+    pub signed_in: bool,
+    /// When the access token stops working (seconds since 1970), if the server said. A signed-in server renews it.
+    pub expires_at: Option<u64>,
+}
+
+/// Whether a sign-in is saved for this server, made for the address it has now.
+#[tauri::command]
+pub async fn mcp_oauth_status(
+    state: State<'_, McpState>,
+    secrets: State<'_, Arc<SecretsStore>>,
+    server_name: String,
+) -> Result<OAuthStatus, String> {
+    let config = state
+        .configs
+        .lock()
+        .await
+        .iter()
+        .find(|c| c.name == server_name)
+        .cloned()
+        .ok_or_else(|| format!("Server '{server_name}' is not configured"))?;
+    let session = match config
+        .url
+        .as_deref()
+        .and_then(|u| reqwest::Url::parse(u).ok())
+        .map(|u| resource_of(&u))
+    {
+        Some(resource) => {
+            let known = state.oauth.lock().await.get(&server_name).cloned();
+            known
+                .or_else(|| oauth_session::load(&secrets.inner, &server_name))
+                .filter(|s| s.is_for(&resource))
+        }
+        None => None,
+    };
+    Ok(OAuthStatus {
+        signed_in: session.is_some(),
+        expires_at: session.and_then(|s| s.expires_at),
+    })
+}
+
 /// Forgets a server's sign-in (in memory and in secret storage) and disconnects it, so it stops using the token.
 #[tauri::command]
 pub async fn mcp_oauth_sign_out(

@@ -2,9 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+	asksForSignIn,
 	errorMessage,
 	formatServerOutput,
+	type IMcpServerRow,
+	isRemoteTransport,
+	isSignedIn,
 	newServerConfig,
+	oauthAction,
 	splitCommandLine,
 	toServerRows
 } from '../settings/sections/mcpServerList.js';
@@ -83,10 +88,16 @@ describe('formatServerOutput', () => {
 
 describe('the Plugins section talks to the desktop commands the way they are declared', () => {
 	const src = readFileSync(join(import.meta.dir, '..', 'settings/sections/pluginsSection.ts'), 'utf8');
-	test('connect, disconnect, output and remove pass serverName, not name', () => {
+	test('connect, disconnect, output, remove and the sign-in status pass serverName, not name', () => {
 		expect(src).not.toMatch(/\{ name: server\.name \}/);
-		expect(src.match(/\{ serverName: server\.name \}/g)).toHaveLength(3);
+		expect(src.match(/\{ serverName: server\.name \}/g)).toHaveLength(4);
+		expect(src).toContain("'mcp_oauth_status', { serverName: server.name }");
 		expect(src).toContain("'mcp_remove_server', { serverName: server.name }");
+	});
+	test('signing in and out pass serverName and then connect the server', () => {
+		expect(src).toContain("invoke('mcp_oauth_sign_in', { serverName: name })");
+		expect(src).toContain("invoke('mcp_connect', { serverName: name })");
+		expect(src).toContain("invoke('mcp_oauth_sign_out', { serverName: name })");
 	});
 	test('the output button reads mcp_server_output with serverName', () => {
 		expect(src).toContain("'mcp_server_output', { serverName: server.name }");
@@ -105,5 +116,47 @@ describe('adding a server whose name is taken', () => {
 		// Only the connect step may record an error against the server's own row.
 		expect(add.match(/this\._errors\.set/g)).toHaveLength(1);
 		expect(add.indexOf('this._errors.set')).toBeGreaterThan(add.indexOf("invoke('mcp_connect'"));
+	});
+});
+
+describe('signing in to a server from Settings', () => {
+	const row = (transport: string, signedIn?: boolean): IMcpServerRow => ({
+		name: 'svc',
+		transport,
+		status: 'stopped',
+		toolCount: 0,
+		enabled: false,
+		signedIn
+	});
+	const asked =
+		'MCP server \'svc\' answered HTTP 401 Unauthorized. It signs in with OAuth at auth.example.com: sign in to this server, or use credentials under "headers" in mcp.json';
+
+	test('only servers that run over the network can sign in', () => {
+		expect(isRemoteTransport('http')).toBe(true);
+		expect(isRemoteTransport('sse')).toBe(true);
+		expect(isRemoteTransport('stdio')).toBe(false);
+	});
+
+	test('reads the desktop answer about a saved sign-in', () => {
+		expect(isSignedIn({ signedIn: true, expiresAt: 5 })).toBe(true);
+		expect(isSignedIn({ signedIn: false })).toBe(false);
+		expect(isSignedIn(null)).toBe(false);
+		expect(isSignedIn('yes')).toBe(false);
+	});
+
+	test('recognises a failure that asks for an OAuth sign-in', () => {
+		expect(asksForSignIn(asked)).toBe(true);
+		expect(asksForSignIn('It asks for an OAuth sign-in, but Could not find where to sign in: x')).toBe(true);
+		expect(asksForSignIn("MCP server 'svc' answered HTTP 401 Unauthorized. It wants credentials")).toBe(false);
+		expect(asksForSignIn(undefined)).toBe(false);
+	});
+
+	test('offers Sign out when signed in, Sign in when the server asked for it, and nothing otherwise', () => {
+		expect(oauthAction(row('http', true), undefined)).toBe('sign-out');
+		expect(oauthAction(row('sse', true), asked)).toBe('sign-out');
+		expect(oauthAction(row('http', false), asked)).toBe('sign-in');
+		expect(oauthAction(row('http', false), undefined)).toBeUndefined();
+		expect(oauthAction(row('http'), 'Could not reach MCP server')).toBeUndefined();
+		expect(oauthAction(row('stdio', true), asked)).toBeUndefined();
 	});
 });
