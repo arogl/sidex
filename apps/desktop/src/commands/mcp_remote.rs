@@ -210,8 +210,8 @@ async fn status_error(name: &str, client: &Client, server: &Url, response: Respo
                     .unwrap_or("its authorization server");
                 let _ = write!(
                     message,
-                    ". It signs in with OAuth at {host}, which SideX cannot do yet; \
-                     use credentials under \"headers\" for this server in mcp.json instead"
+                    ". It signs in with OAuth at {host}: sign in to this server, or use credentials \
+                     under \"headers\" in mcp.json"
                 );
             }
             Err(e) => {

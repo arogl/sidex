@@ -56,12 +56,33 @@ pub fn new_pkce() -> Pkce {
     }
 }
 
+/// Shows that a secret is there without showing it, for the `Debug` of types that hold one.
+pub(crate) fn redacted(secret: Option<&String>) -> &'static str {
+    if secret.is_some() {
+        "Some(<redacted>)"
+    } else {
+        "None"
+    }
+}
+
 /// The identity SideX signs in with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Registration {
     pub client_id: String,
     /// Only when the server issued one; SideX is a public client and works without.
     pub client_secret: Option<String>,
+}
+
+impl std::fmt::Debug for Registration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Registration")
+            .field("client_id", &self.client_id)
+            .field(
+                "client_secret",
+                &format_args!("{}", redacted(self.client_secret.as_ref())),
+            )
+            .finish()
+    }
 }
 
 #[derive(Deserialize)]
@@ -300,13 +321,27 @@ pub async fn wait_for_callback(
 }
 
 /// The tokens a sign-in gives.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct TokenSet {
     pub access_token: String,
     pub refresh_token: Option<String>,
     /// Seconds the access token lasts, when the server says.
     pub expires_in: Option<u64>,
     pub scope: Option<String>,
+}
+
+impl std::fmt::Debug for TokenSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TokenSet")
+            .field("access_token", &"<redacted>")
+            .field(
+                "refresh_token",
+                &format_args!("{}", redacted(self.refresh_token.as_ref())),
+            )
+            .field("expires_in", &self.expires_in)
+            .field("scope", &self.scope)
+            .finish()
+    }
 }
 
 #[derive(Deserialize)]
@@ -403,15 +438,47 @@ pub async fn exchange_code(
     post_token_form(client, token_endpoint, &fields).await
 }
 
+/// Trades a refresh token for new tokens. A server that does not send a new refresh token keeps the old one.
+pub async fn refresh_tokens(
+    client: &Client,
+    token_endpoint: &Url,
+    registration: &Registration,
+    refresh_token: &str,
+    resource: &Url,
+) -> Result<TokenSet, String> {
+    let mut fields = vec![
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh_token),
+        ("client_id", registration.client_id.as_str()),
+        ("resource", resource.as_str()),
+    ];
+    if let Some(secret) = &registration.client_secret {
+        fields.push(("client_secret", secret));
+    }
+    let mut tokens = post_token_form(client, token_endpoint, &fields).await?;
+    if tokens.refresh_token.is_none() {
+        tokens.refresh_token = Some(refresh_token.to_string());
+    }
+    Ok(tokens)
+}
+
+/// What a sign-in gives, and what a later refresh needs.
+#[derive(Debug)]
+pub struct SignedIn {
+    pub tokens: TokenSet,
+    pub registration: Registration,
+    pub resource: Url,
+}
+
 /// Signs in to `server`: registers, opens the browser at the authorization page through `open`, waits for the
-/// browser to come back and exchanges the code. Nothing is kept; the caller gets the tokens.
+/// browser to come back and exchanges the code. Nothing is kept; the caller gets the result.
 pub async fn sign_in(
     client: &Client,
     server: &Url,
     discovery: &Discovery,
     wait: Duration,
     open: impl FnOnce(&Url) -> Result<(), String>,
-) -> Result<TokenSet, String> {
+) -> Result<SignedIn, String> {
     // The port is bound first because the redirect address is part of the registration.
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -441,7 +508,7 @@ pub async fn sign_in(
     );
     open(&url).map_err(|e| format!("Could not open the browser to sign in: {e}"))?;
     let code = wait_for_callback(&listener, &state, wait).await?;
-    exchange_code(
+    let tokens = exchange_code(
         client,
         &discovery.auth_server.token_endpoint,
         &registration,
@@ -450,20 +517,24 @@ pub async fn sign_in(
         &redirect_uri,
         &resource,
     )
-    .await
+    .await?;
+    Ok(SignedIn {
+        tokens,
+        registration,
+        resource,
+    })
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod testing {
     use super::*;
-    use crate::commands::mcp_oauth::AuthServer;
     use std::collections::HashMap;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
-    type Handler = dyn Fn(&str, &str, &str) -> (u16, String) + Send + Sync;
+    pub type Handler = dyn Fn(&str, &str, &str) -> (u16, String) + Send + Sync;
 
     /// A server on this computer; `handler(method, path, body)` gives the status and JSON body to answer with.
-    async fn serve(
+    pub async fn serve(
         handler: impl Fn(&str, &str, &str) -> (u16, String) + Send + Sync + 'static,
     ) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -518,11 +589,20 @@ mod tests {
         base
     }
 
-    fn form(body: &str) -> HashMap<String, String> {
+    pub fn form(body: &str) -> HashMap<String, String> {
         url::form_urlencoded::parse(body.as_bytes())
             .map(|(k, v)| (k.into_owned(), v.into_owned()))
             .collect()
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{form, serve};
+    use super::*;
+    use crate::commands::mcp_oauth::AuthServer;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn the_challenge_matches_the_example_in_the_pkce_spec() {
@@ -816,9 +896,11 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(tokens.access_token, "tok");
-        assert_eq!(tokens.refresh_token.as_deref(), Some("ref"));
-        assert_eq!(tokens.expires_in, Some(60));
+        assert_eq!(tokens.tokens.access_token, "tok");
+        assert_eq!(tokens.tokens.refresh_token.as_deref(), Some("ref"));
+        assert_eq!(tokens.tokens.expires_in, Some(60));
+        assert_eq!(tokens.registration.client_id, "client-1");
+        assert_eq!(tokens.resource.as_str(), "https://api.test/mcp");
     }
 
     #[tokio::test]

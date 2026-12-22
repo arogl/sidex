@@ -8,8 +8,11 @@ use tokio::sync::Mutex;
 use tokio::time::{timeout, Duration};
 
 use super::mcp_oauth::{discover, Challenge};
-use super::mcp_oauth_flow::{sign_in, TokenSet, SIGN_IN_TIMEOUT};
+use super::mcp_oauth_flow::{resource_of, sign_in, SIGN_IN_TIMEOUT};
+use super::mcp_oauth_session::{self as oauth_session, Session};
 use super::mcp_remote::{build_client, HttpTransport, SseTransport};
+use super::secrets::SecretsStore;
+use sidex_auth::SecretStorage;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 /// `initialize` and `tools/list` wait on the server starting up, which includes a first-run package download
@@ -731,8 +734,8 @@ pub struct McpState {
     failed_output: Mutex<HashMap<String, Vec<String>>>,
     /// Held while the config is written, so saves run one at a time.
     save_lock: Mutex<()>,
-    /// The tokens each server's OAuth sign-in gave, kept in memory only for now.
-    oauth: Mutex<HashMap<String, TokenSet>>,
+    /// The OAuth sign-in of each server, as it is in use; the saved copy is in secret storage.
+    oauth: Mutex<HashMap<String, Session>>,
 }
 
 impl McpState {
@@ -863,9 +866,72 @@ pub async fn mcp_server_output(
     }
 }
 
+/// Whether an error is a server turning a request away for want of a valid sign-in.
+fn is_unauthorized(error: &str) -> bool {
+    error.contains("answered HTTP 401")
+}
+
+/// The sign-in to use for a remote server, if there is one: the one in use, else the one saved. It is renewed when
+/// its token has run out or is about to, or when `force` says the server just refused it. One made for another
+/// address than the server's current one is not used.
+async fn current_session(
+    state: &McpState,
+    store: &SecretStorage,
+    config: &McpServerConfig,
+    force: bool,
+) -> Option<Session> {
+    if config.transport != "http" && config.transport != "sse" {
+        return None;
+    }
+    let resource = resource_of(&reqwest::Url::parse(config.url.as_deref()?).ok()?);
+    let known = state.oauth.lock().await.get(&config.name).cloned();
+    let session = known
+        .or_else(|| oauth_session::load(store, &config.name))
+        .filter(|s| s.is_for(&resource))?;
+    let now = oauth_session::now_secs();
+    if !force && !session.needs_renewal(now) {
+        return Some(session);
+    }
+    if session.can_renew() {
+        let client = build_client(&config.name).ok()?;
+        if let Ok(renewed) = session.renewed(&client, now).await {
+            if let Err(e) = oauth_session::save(store, &config.name, &renewed) {
+                eprintln!("[mcp] {e}");
+            }
+            state
+                .oauth
+                .lock()
+                .await
+                .insert(config.name.clone(), renewed.clone());
+            return Some(renewed);
+        }
+    }
+    // Could not renew: a token that still has time is better than none, one that has run out is not.
+    let expired = session.expires_at.is_some_and(|at| now >= at);
+    (!force && !expired).then_some(session)
+}
+
+/// The config to start a connection with: the server's own, plus the sign-in's token as `Authorization` unless
+/// `mcp.json` sets one. The token is never written back into the saved config.
+async fn config_with_sign_in(
+    state: &McpState,
+    store: &SecretStorage,
+    config: &McpServerConfig,
+    force: bool,
+) -> McpServerConfig {
+    match current_session(state, store, config, force).await {
+        Some(session) => McpServerConfig {
+            headers: oauth_session::with_bearer(&config.headers, &session.access_token),
+            ..config.clone()
+        },
+        None => config.clone(),
+    }
+}
+
 #[tauri::command]
 pub async fn mcp_connect(
     state: State<'_, McpState>,
+    secrets: State<'_, Arc<SecretsStore>>,
     server_name: String,
 ) -> Result<McpServerStatus, String> {
     let config = {
@@ -884,7 +950,8 @@ pub async fn mcp_connect(
         entry.conn.lock().await.shutdown().await;
     }
 
-    let conn = match McpConnection::spawn(&config).await {
+    let launch = config_with_sign_in(&state, &secrets.inner, &config, false).await;
+    let conn = match McpConnection::spawn(&launch).await {
         Ok(conn) => conn,
         Err(error) => {
             state
@@ -939,6 +1006,7 @@ pub async fn mcp_list_tools(state: State<'_, McpState>) -> Result<Vec<McpTool>, 
 #[tauri::command]
 pub async fn mcp_call_tool(
     state: State<'_, McpState>,
+    secrets: State<'_, Arc<SecretsStore>>,
     server: String,
     tool_name: String,
     arguments: serde_json::Value,
@@ -953,10 +1021,16 @@ pub async fn mcp_call_tool(
             .ok_or_else(|| format!("Server '{}' is not connected", server))?
     };
 
+    // A server that turns the call away for want of a valid sign-in gets one more try on a fresh connection with a
+    // renewed token.
+    let mut renew = false;
     {
         let mut conn = conn_arc.lock().await;
         if conn.is_alive() {
-            return conn.call_tool(&tool_name, arguments).await;
+            match conn.call_tool(&tool_name, arguments.clone()).await {
+                Err(error) if is_unauthorized(&error) => renew = true,
+                outcome => return outcome,
+            }
         }
     }
 
@@ -971,7 +1045,8 @@ pub async fn mcp_call_tool(
             .ok_or_else(|| format!("Server '{}' not found in config", server))?
     };
 
-    let new_conn = McpConnection::spawn(&config).await?;
+    let launch = config_with_sign_in(&state, &secrets.inner, &config, renew).await;
+    let new_conn = McpConnection::spawn(&launch).await?;
     let tools = new_conn.tools.clone();
     let new_arc = Arc::new(Mutex::new(new_conn));
 
@@ -1037,10 +1112,11 @@ pub struct SignInResult {
 }
 
 /// Signs in to an `http` or `sse` server that uses OAuth: opens the browser at the server's sign-in page and waits
-/// for the user to finish. The tokens are kept in memory.
+/// for the user to finish. The sign-in is saved in secret storage and used the next time the server connects.
 #[tauri::command]
 pub async fn mcp_oauth_sign_in(
     state: State<'_, McpState>,
+    secrets: State<'_, Arc<SecretsStore>>,
     server_name: String,
 ) -> Result<SignInResult, String> {
     let config = state
@@ -1060,17 +1136,41 @@ pub async fn mcp_oauth_sign_in(
         .map_err(|_| format!("Server '{server_name}' has no valid url"))?;
     let client = build_client(&server_name)?;
     let discovery = discover(&client, &server, &Challenge::default()).await?;
-    let tokens = sign_in(&client, &server, &discovery, SIGN_IN_TIMEOUT, |url| {
+    let signed_in = sign_in(&client, &server, &discovery, SIGN_IN_TIMEOUT, |url| {
         open::that(url.as_str()).map_err(|e| e.to_string())
     })
     .await?;
+    let session = Session::new(
+        signed_in,
+        &discovery.auth_server.token_endpoint,
+        oauth_session::now_secs(),
+    );
+    oauth_session::save(&secrets.inner, &server_name, &session)?;
     let result = SignInResult {
-        expires_in: tokens.expires_in,
-        scope: tokens.scope.clone(),
-        has_refresh_token: tokens.refresh_token.is_some(),
+        expires_in: session
+            .expires_at
+            .map(|at| at.saturating_sub(oauth_session::now_secs())),
+        scope: session.scope.clone(),
+        has_refresh_token: session.can_renew(),
     };
-    state.oauth.lock().await.insert(server_name, tokens);
+    state.oauth.lock().await.insert(server_name, session);
     Ok(result)
+}
+
+/// Forgets a server's sign-in (in memory and in secret storage) and disconnects it, so it stops using the token.
+#[tauri::command]
+pub async fn mcp_oauth_sign_out(
+    state: State<'_, McpState>,
+    secrets: State<'_, Arc<SecretsStore>>,
+    server_name: String,
+) -> Result<(), String> {
+    state.oauth.lock().await.remove(&server_name);
+    oauth_session::forget(&secrets.inner, &server_name)?;
+    let entry = state.servers.lock().await.remove(&server_name);
+    if let Some(entry) = entry {
+        entry.conn.lock().await.shutdown().await;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1279,10 +1379,20 @@ mod remote_tests {
     /// A Streamable HTTP server that hands out a session, wants a header and the agreed protocol version on later
     /// requests, answers `tools/list` as an event stream and everything else as JSON.
     async fn streamable_server(ended: Arc<AtomicBool>) -> u16 {
+        streamable_server_checking(ended, |req| req.header("x-api-key") == Some("secret")).await
+    }
+
+    /// The same server, letting in the requests `allowed` accepts.
+    async fn streamable_server_checking(
+        ended: Arc<AtomicBool>,
+        allowed: impl Fn(&Req) -> bool + Send + Sync + 'static,
+    ) -> u16 {
+        let allowed = Arc::new(allowed);
         serve(move |req, mut sock| {
             let ended = Arc::clone(&ended);
+            let allowed = Arc::clone(&allowed);
             async move {
-                if req.header("x-api-key") != Some("secret") {
+                if !allowed(&req) {
                     return respond(&mut sock, "401 Unauthorized", &[], "bad key").await;
                 }
                 if req.method == "DELETE" {
@@ -1475,6 +1585,174 @@ mod remote_tests {
             .err()
             .unwrap();
         assert!(error.contains("asks for an OAuth sign-in, but"), "{error}");
+    }
+
+    // ── OAuth sessions ──────────────────────────────────────────────────────────────────────────────────────────
+
+    use super::super::mcp_oauth_flow::testing::serve as serve_json;
+
+    fn oauth_state(tag: &str) -> (McpState, SecretStorage, std::path::PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("sidex-mcp-oauth-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = McpState {
+            servers: Mutex::new(HashMap::new()),
+            configs: Mutex::new(Vec::new()),
+            config_path: Mutex::new(dir.join("mcp-servers.json").to_string_lossy().to_string()),
+            failed_output: Mutex::new(HashMap::new()),
+            save_lock: Mutex::new(()),
+            oauth: Mutex::new(HashMap::new()),
+        };
+        let store = SecretStorage::open(dir.join("state.vscdb")).unwrap();
+        (state, store, dir)
+    }
+
+    fn signed_in(resource: &str, token: &str, expires_at: Option<u64>, endpoint: &str) -> Session {
+        Session {
+            resource: resource.to_string(),
+            client_id: "client-1".to_string(),
+            client_secret: None,
+            token_endpoint: endpoint.to_string(),
+            access_token: token.to_string(),
+            refresh_token: Some("refresh-1".to_string()),
+            expires_at,
+            scope: None,
+        }
+    }
+
+    async fn bearer_server() -> u16 {
+        streamable_server_checking(Arc::new(AtomicBool::new(false)), |req| {
+            req.header("authorization") == Some("Bearer good")
+        })
+        .await
+    }
+
+    #[tokio::test]
+    async fn a_saved_sign_in_is_what_lets_the_connection_in() {
+        let (state, store, dir) = oauth_state("saved");
+        let port = bearer_server().await;
+        let cfg = config("http", url(port, "/mcp"), &[]);
+        let address = format!("http://127.0.0.1:{port}/mcp");
+
+        let without = config_with_sign_in(&state, &store, &cfg, false).await;
+        assert!(McpConnection::spawn(&without)
+            .await
+            .err()
+            .unwrap()
+            .contains("401"));
+
+        oauth_session::save(
+            &store,
+            "remote",
+            &signed_in(&address, "good", None, "http://x/t"),
+        )
+        .unwrap();
+        let launch = config_with_sign_in(&state, &store, &cfg, false).await;
+        assert_eq!(launch.headers["Authorization"], "Bearer good");
+        assert!(cfg.headers.is_empty(), "the saved config is left alone");
+        let conn = McpConnection::spawn(&launch).await.unwrap();
+        assert_eq!(conn.tools.len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_sign_in_made_for_another_address_is_not_sent() {
+        let (state, store, dir) = oauth_state("other");
+        let port = bearer_server().await;
+        let cfg = config("http", url(port, "/mcp"), &[]);
+        let session = signed_in("https://elsewhere.test/mcp", "good", None, "http://x/t");
+        oauth_session::save(&store, "remote", &session).unwrap();
+        let launch = config_with_sign_in(&state, &store, &cfg, false).await;
+        assert!(!launch.headers.contains_key("Authorization"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_header_in_mcp_json_wins_over_the_sign_in() {
+        let (state, store, dir) = oauth_state("own");
+        let port = bearer_server().await;
+        let cfg = config(
+            "http",
+            url(port, "/mcp"),
+            &[("authorization", "Bearer good")],
+        );
+        let address = format!("http://127.0.0.1:{port}/mcp");
+        oauth_session::save(
+            &store,
+            "remote",
+            &signed_in(&address, "wrong", None, "http://x/t"),
+        )
+        .unwrap();
+        let launch = config_with_sign_in(&state, &store, &cfg, false).await;
+        assert_eq!(launch.headers["authorization"], "Bearer good");
+        assert_eq!(launch.headers.len(), 1);
+        McpConnection::spawn(&launch).await.unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_token_that_has_run_out_is_renewed_and_the_new_one_saved() {
+        let (state, store, dir) = oauth_state("renew");
+        let port = bearer_server().await;
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&asked);
+        let auth = serve_json(move |_, _, _| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            (
+                200,
+                r#"{"access_token":"good","expires_in":3600}"#.to_string(),
+            )
+        })
+        .await;
+        let cfg = config("http", url(port, "/mcp"), &[]);
+        let address = format!("http://127.0.0.1:{port}/mcp");
+        let stale = signed_in(&address, "stale", Some(1), &format!("{auth}/token"));
+        oauth_session::save(&store, "remote", &stale).unwrap();
+
+        let launch = config_with_sign_in(&state, &store, &cfg, false).await;
+        assert_eq!(launch.headers["Authorization"], "Bearer good");
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        McpConnection::spawn(&launch).await.unwrap();
+        assert_eq!(
+            oauth_session::load(&store, "remote").unwrap().access_token,
+            "good"
+        );
+        assert_eq!(state.oauth.lock().await["remote"].access_token, "good");
+
+        // Still valid: no second trip to the authorization server.
+        config_with_sign_in(&state, &store, &cfg, false).await;
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        // The server just turned the token away: renew even though it looks valid.
+        config_with_sign_in(&state, &store, &cfg, true).await;
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_token_that_cannot_be_renewed_is_not_sent() {
+        let (state, store, dir) = oauth_state("revoked");
+        let port = bearer_server().await;
+        let auth = serve_json(|_, _, _| (400, r#"{"error":"invalid_grant"}"#.to_string())).await;
+        let cfg = config("http", url(port, "/mcp"), &[]);
+        let address = format!("http://127.0.0.1:{port}/mcp");
+        let stale = signed_in(&address, "good", Some(1), &format!("{auth}/token"));
+        oauth_session::save(&store, "remote", &stale).unwrap();
+        let launch = config_with_sign_in(&state, &store, &cfg, false).await;
+        assert!(!launch.headers.contains_key("Authorization"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_a_401_counts_as_needing_a_new_sign_in() {
+        assert!(is_unauthorized(
+            "MCP server 'x' answered HTTP 401 Unauthorized. It wants credentials"
+        ));
+        assert!(!is_unauthorized(
+            "MCP server 'x' answered HTTP 500 Internal Server Error"
+        ));
+        assert!(!is_unauthorized(
+            "Timeout waiting for response from MCP server 'x'"
+        ));
     }
 
     #[tokio::test]

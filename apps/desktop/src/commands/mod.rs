@@ -98,6 +98,7 @@ pub mod lsp;
 pub mod mcp;
 pub mod mcp_oauth;
 pub mod mcp_oauth_flow;
+pub mod mcp_oauth_session;
 pub mod mcp_remote;
 pub mod menu;
 pub mod models;
