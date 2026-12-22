@@ -1372,6 +1372,60 @@ mod remote_tests {
         );
     }
 
+    /// A server that wants OAuth: it answers every MCP request with 401 and a Bearer challenge, and serves the
+    /// metadata of its own authorization server.
+    async fn oauth_server(challenge: &'static str) -> u16 {
+        let port = std::sync::Arc::new(std::sync::atomic::AtomicU16::new(0));
+        let shared = Arc::clone(&port);
+        let started = serve(move |req, mut sock| {
+            let port = shared.load(Ordering::SeqCst);
+            async move {
+                if req.path == "/.well-known/oauth-authorization-server" {
+                    let doc = format!(
+                        r#"{{"authorization_endpoint":"http://127.0.0.1:{port}/authorize","token_endpoint":"http://127.0.0.1:{port}/token"}}"#
+                    );
+                    return respond(&mut sock, "200 OK", &[("content-type", "application/json")], &doc).await;
+                }
+                respond(&mut sock, "401 Unauthorized", &[("www-authenticate", challenge)], "").await
+            }
+        })
+        .await;
+        port.store(started, Ordering::SeqCst);
+        started
+    }
+
+    #[tokio::test]
+    async fn a_server_that_signs_in_with_oauth_is_named_in_the_error_without_its_query_string() {
+        let port = oauth_server(r#"Bearer realm="mcp", scope="read""#).await;
+        let cfg = config("http", url(port, "/mcp?token=hunter2"), &[]);
+        let error = McpConnection::spawn(&cfg).await.err().unwrap();
+        assert!(
+            error.contains("401") && error.contains("OAuth at 127.0.0.1"),
+            "{error}"
+        );
+        assert!(error.contains("\"headers\""), "{error}");
+        assert!(!error.contains("hunter2"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn an_oauth_challenge_with_nowhere_to_sign_in_says_so() {
+        let bare = serve(|_req, mut sock| async move {
+            respond(
+                &mut sock,
+                "401 Unauthorized",
+                &[("www-authenticate", "Bearer")],
+                "",
+            )
+            .await
+        })
+        .await;
+        let error = McpConnection::spawn(&config("http", url(bare, "/mcp"), &[]))
+            .await
+            .err()
+            .unwrap();
+        assert!(error.contains("asks for an OAuth sign-in, but"), "{error}");
+    }
+
     #[tokio::test]
     async fn the_older_sse_transport_works_when_asked_for() {
         let port = legacy_server("/messages?sessionId=7").await;
