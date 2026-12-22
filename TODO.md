@@ -130,3 +130,7 @@ Legend:
 - [x] Call Hierarchy and Type Hierarchy (peek views, commands, provider registry) ported from VS Code 1.144; they need a language server that supports them (TypeScript does)
 
 - [ ] Notebooks (`contrib/notebook`): the editor, view model, services and commands are ported from VS Code 1.144 and the Null notebook services are gone; not yet confirmed in the app. Still to do: the `ipynb` built-in extension so `.ipynb` files open, the output webview renderers, kernels (Jupyter), and the parts left out (multi-file diff, notebook comments, inline chat, REPL)
+
+## Linux
+
+- [x] Uninstalling an extension removes its folder, including when the folder name has capitals (for example `KylinIDETeam.gitlens`): `uninstall_extension` matches the folder ignoring case; confirmed on Linux, and on Windows earlier
